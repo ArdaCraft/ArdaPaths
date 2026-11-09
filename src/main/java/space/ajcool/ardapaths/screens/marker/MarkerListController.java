@@ -1,5 +1,6 @@
 package space.ajcool.ardapaths.screens.marker;
 
+import lombok.extern.slf4j.Slf4j;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -26,7 +27,11 @@ import java.util.function.BiConsumer;
 /**
  * Controller for the marker editor navigation list and its local/server row state.
  */
+@Slf4j(topic = "ardapaths")
 public class MarkerListController {
+
+    /** Time after which a chapter marker request is treated as lost. */
+    private static final long REQUEST_TIMEOUT_MS = 10_000L;
 
     /** Marker block entity being edited. */
     private final PathMarkerBlockEntity marker;
@@ -52,6 +57,9 @@ public class MarkerListController {
     /** Callback that opens the time interpolation popup. */
     private final Runnable openInterpolation;
 
+    /** Callback invoked after fresh server chapter rows have been applied. */
+    private final Runnable onServerRowsUpdated;
+
     /** Currently selected path ID for marker rows. */
     private String pathId;
 
@@ -76,8 +84,23 @@ public class MarkerListController {
     /** Last status returned by the server marker-list request. */
     private ChapterMarkersStatus markerStatus = ChapterMarkersStatus.INVALID_DATA;
 
-    /** Whether a server marker-list request is waiting for its response. */
-    private boolean chapterMarkersRequestInFlight;
+    /** Token of the active server marker-list request, or zero when none is active. */
+    private int inFlightRequestToken;
+
+    /** Token to assign to the next server marker-list request. */
+    private int nextRequestToken;
+
+    /** Wall-clock time at which the active server marker-list request was sent. */
+    private long inFlightSinceMs;
+
+    /** Whether another refresh was requested while a server request was active. */
+    private boolean refreshQueued;
+
+    /** Whether the latest server marker-list request timed out and is being retried. */
+    private boolean timedOut;
+
+    /** Whether this controller has sent a valid server marker-list request. */
+    private boolean chapterMarkersRequestSent;
 
     /** Scroll amount to apply to the next rebuilt marker navigation column. */
     private Double pendingMarkerListScrollAmount;
@@ -105,6 +128,7 @@ public class MarkerListController {
      * @param confirmBulkClear  callback that confirms a bulk clear action
      * @param confirmBulkUnlinkDefault callback that confirms a default-chapter unlink action
      * @param openInterpolation callback that opens time interpolation
+     * @param onServerRowsUpdated callback invoked after fresh server rows are applied
      */
     public MarkerListController(PathMarkerBlockEntity marker, String pathId, String chapterId, Collection<BlockPos> initialSelection,
                                 WidgetAdder addWidget, WidgetRemover removeWidget,
@@ -112,7 +136,8 @@ public class MarkerListController {
                                 BiConsumer<BlockPos, String> teleport,
                                 BiConsumer<Boolean, Boolean> confirmBulkClear,
                                 Runnable confirmBulkUnlinkDefault,
-                                Runnable openInterpolation) {
+                                Runnable openInterpolation,
+                                Runnable onServerRowsUpdated) {
         this.marker = marker;
         this.pathId = pathId;
         this.chapterId = chapterId;
@@ -123,6 +148,7 @@ public class MarkerListController {
         this.confirmBulkClear = confirmBulkClear;
         this.confirmBulkUnlinkDefault = confirmBulkUnlinkDefault;
         this.openInterpolation = openInterpolation;
+        this.onServerRowsUpdated = onServerRowsUpdated;
         selectedMarkers = initialSelection == null || initialSelection.isEmpty()
                 ? new ArrayList<>(List.of(marker.getBlockPos().immutable()))
                 : new ArrayList<>(initialSelection.stream().map(BlockPos::immutable).toList());
@@ -141,6 +167,8 @@ public class MarkerListController {
         serverMarkers = List.of();
         serverListActive = false;
         markerStatus = ChapterMarkersStatus.INVALID_DATA;
+        timedOut = false;
+        chapterMarkersRequestSent = false;
         markerListInitialised = false;
         pendingMarkerListScrollAmount = null;
     }
@@ -196,9 +224,21 @@ public class MarkerListController {
     }
 
     /**
-     * Checks for local marker-list signature changes and refreshes visible rows when needed.
+     * Checks for request timeouts and local marker-list signature changes, refreshing visible rows when needed.
      */
     public void tickSignature() {
+        if (inFlightRequestToken != 0 && System.currentTimeMillis() - inFlightSinceMs >= REQUEST_TIMEOUT_MS) {
+            int timedOutToken = inFlightRequestToken;
+            inFlightRequestToken = 0;
+            inFlightSinceMs = 0L;
+            refreshQueued = false;
+            timedOut = true;
+            log.warn("Chapter marker list request {} timed out for path '{}' chapter '{}'; retrying",
+                    timedOutToken, pathId, chapterId);
+            refresh(false);
+            requestChapterMarkers();
+        }
+
         if (markerListPanel != null && !serverListActive) {
             long signature = currentMarkerListSignature();
             if (signature != lastMarkerListSignature) {
@@ -445,6 +485,24 @@ public class MarkerListController {
     }
 
     /**
+     * Finds a server-provided marker row in the current client dimension.
+     *
+     * @param pos marker position to find
+     * @return matching marker row while the server list is active
+     */
+    public Optional<ChapterMarkerEntry> serverRowFor(BlockPos pos) {
+        if (!serverListActive) return Optional.empty();
+
+        long packedPos = pos.asLong();
+        String dimensionId = currentDimensionId();
+        return serverMarkers.stream()
+                .filter(entry -> !entry.chainBreak())
+                .filter(entry -> entry.packedPos() == packedPos)
+                .filter(entry -> Objects.equals(entry.dimensionId(), dimensionId))
+                .findFirst();
+    }
+
+    /**
      * Updates the active server-provided row with freshly saved marker data.
      */
     public void patchSavedServerRow() {
@@ -468,53 +526,103 @@ public class MarkerListController {
      */
     @SuppressWarnings("resource")
     public void requestChapterMarkers() {
-        if (chapterMarkersRequestInFlight) {
-            return;
-        }
-
         if (pathId == null || chapterId == null || pathId.isEmpty() || chapterId.isEmpty()) {
             useLocalMarkerList();
             return;
         }
 
+        long now = System.currentTimeMillis();
+        if (inFlightRequestToken != 0 && now - inFlightSinceMs < REQUEST_TIMEOUT_MS) {
+            refreshQueued = true;
+            return;
+        }
+        if (inFlightRequestToken != 0) {
+            int timedOutToken = inFlightRequestToken;
+            inFlightRequestToken = 0;
+            inFlightSinceMs = 0L;
+            refreshQueued = false;
+            timedOut = true;
+            log.warn("Chapter marker list request {} timed out for path '{}' chapter '{}'; retrying",
+                    timedOutToken, pathId, chapterId);
+            refresh(false);
+        }
+
         Minecraft minecraft = Client.mc();
         String requestedPathId = pathId;
         String requestedChapterId = chapterId;
-        chapterMarkersRequestInFlight = true;
+        int requestToken = ++nextRequestToken;
+        if (requestToken == 0) {
+            requestToken = ++nextRequestToken;
+        }
+        inFlightRequestToken = requestToken;
+        inFlightSinceMs = now;
+        chapterMarkersRequestSent = true;
+        int capturedRequestToken = requestToken;
         PacketRegistry.CHAPTER_PATH_MARKERS.send(
                 new ChapterPathMarkersPacket(requestedPathId, requestedChapterId, marker.getBlockPos().asLong()),
-                response -> minecraft.execute(() -> onChapterMarkersResponse(requestedPathId, requestedChapterId, response))
+                response -> minecraft.execute(() -> onChapterMarkersResponse(
+                        capturedRequestToken, requestedPathId, requestedChapterId, response))
         );
     }
 
     /**
      * Applies the server response for a chapter marker list request.
      *
+     * @param requestToken       request token captured when the request was sent
      * @param requestedPathId    path ID captured when the request was sent
      * @param requestedChapterId chapter ID captured when the request was sent
      * @param response           server response packet
      */
-    private void onChapterMarkersResponse(String requestedPathId, String requestedChapterId, ChapterPathMarkersResponsePacket response) {
-        chapterMarkersRequestInFlight = false;
-        if (!Objects.equals(requestedPathId, pathId) || !Objects.equals(requestedChapterId, chapterId)) {
+    private void onChapterMarkersResponse(int requestToken, String requestedPathId, String requestedChapterId,
+                                          ChapterPathMarkersResponsePacket response) {
+        if (requestToken != inFlightRequestToken) {
+            log.debug("Ignoring stale chapter marker list response {} for path '{}' chapter '{}'",
+                    requestToken, requestedPathId, requestedChapterId);
             return;
         }
 
+        inFlightRequestToken = 0;
+        inFlightSinceMs = 0L;
+        boolean requestRefreshAgain = refreshQueued;
+        refreshQueued = false;
+        timedOut = false;
+        if (!Objects.equals(requestedPathId, pathId) || !Objects.equals(requestedChapterId, chapterId)) {
+            requestChapterMarkers();
+            return;
+        }
+
+        if (response.status() == ChapterMarkersStatus.INVALID_DATA
+                || response.status() == ChapterMarkersStatus.UNAUTHORIZED) {
+            log.warn("Chapter marker list request for path '{}' chapter '{}' returned {}",
+                    requestedPathId, requestedChapterId, response.status());
+        } else {
+            log.debug("Chapter marker list request for path '{}' chapter '{}' returned {}",
+                    requestedPathId, requestedChapterId, response.status());
+        }
+
         List<ChapterMarkerEntry> incomingMarkers = List.copyOf(response.markers());
-        boolean incomingServerListActive = response.status() != ChapterMarkersStatus.NO_CHAPTER_START
-                && response.status() != ChapterMarkersStatus.UNRESOLVABLE_CHAPTER_START
+        boolean incomingServerListActive = (response.status() == ChapterMarkersStatus.OK
+                || response.status() == ChapterMarkersStatus.OK_WITH_BREAK)
                 && !incomingMarkers.isEmpty();
         boolean statusChanged = response.status() != markerStatus;
         boolean alreadyShowingServerRows = markerListInitialised && serverListActive;
         markerStatus = response.status();
-        if (incomingMarkers.equals(serverMarkers) && incomingServerListActive == serverListActive && !statusChanged) {
-            return;
+        boolean rowsChanged = !incomingMarkers.equals(serverMarkers)
+                || incomingServerListActive != serverListActive
+                || statusChanged;
+        if (rowsChanged) {
+            serverMarkers = incomingMarkers;
+            serverListActive = incomingServerListActive;
+            if (markerListPanel != null) markerListPanel.setServerListActive(serverListActive);
+            refresh(!alreadyShowingServerRows);
         }
 
-        serverMarkers = incomingMarkers;
-        serverListActive = incomingServerListActive;
-        if (markerListPanel != null) markerListPanel.setServerListActive(serverListActive);
-        refresh(!alreadyShowingServerRows);
+        if (incomingServerListActive) {
+            onServerRowsUpdated.run();
+        }
+        if (requestRefreshAgain) {
+            requestChapterMarkers();
+        }
     }
 
     /**
@@ -524,6 +632,7 @@ public class MarkerListController {
         serverMarkers = List.of();
         serverListActive = false;
         markerStatus = ChapterMarkersStatus.INVALID_DATA;
+        timedOut = false;
         if (markerListPanel != null) markerListPanel.setServerListActive(false);
         refresh(true);
     }
@@ -534,6 +643,21 @@ public class MarkerListController {
      * @return notice row data, or empty when no notice is needed
      */
     private Optional<MarkerListPanelWidget.MarkerRow> statusNotice() {
+        if (timedOut) {
+            return Optional.of(MarkerListPanelWidget.MarkerRow.notice(Component.translatable(
+                    "ardapaths.client.marker.configuration.screens.chapter_markers.timeout")));
+        }
+
+        if (chapterMarkersRequestSent && markerStatus == ChapterMarkersStatus.INVALID_DATA) {
+            return Optional.of(MarkerListPanelWidget.MarkerRow.notice(Component.translatable(
+                    "ardapaths.client.marker.configuration.screens.chapter_markers.unavailable")));
+        }
+
+        if (markerStatus == ChapterMarkersStatus.UNAUTHORIZED) {
+            return Optional.of(MarkerListPanelWidget.MarkerRow.notice(Component.translatable(
+                    "ardapaths.client.marker.configuration.screens.chapter_markers.unauthorized")));
+        }
+
         if (markerStatus == ChapterMarkersStatus.NO_CHAPTER_START) {
             return Optional.of(MarkerListPanelWidget.MarkerRow.notice(Component.translatable(
                     "ardapaths.client.marker.configuration.screens.chapter_markers.missing_chapter_start")));
