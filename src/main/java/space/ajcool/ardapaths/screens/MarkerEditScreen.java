@@ -55,6 +55,9 @@ import static space.ajcool.ardapaths.screens.marker.MarkerEditLayout.*;
 @Slf4j(topic = "ardapaths")
 public class MarkerEditScreen extends ArdaPathsScreen {
 
+    /** Maximum time to wait for the server path-data mirror after replacing a chapter start. */
+    private static final long CHAPTER_START_SYNC_TIMEOUT_MS = 3_000L;
+
     /** Shared row height for the marker editor checkboxes. */
     private static final int CHECKBOX_ROW_HEIGHT = 17;
 
@@ -112,6 +115,12 @@ public class MarkerEditScreen extends ArdaPathsScreen {
     /** Path/chapter keys already submitted for non-destructive chapter-start self-heal. */
     private final Set<String> chapterStartSelfHealSent = new HashSet<>();
 
+    /** Whether a replacement chapter start is waiting for the server path-data mirror. */
+    private boolean pendingChapterStartSync;
+
+    /** Wall-clock time at which the pending chapter-start replacement was sent. */
+    private long pendingSyncSinceMs;
+
     /**
      * Initializes a marker edit screen with the given marker.
      *
@@ -160,7 +169,8 @@ public class MarkerEditScreen extends ArdaPathsScreen {
                 this::teleportToMarker,
                 this::confirmBulkClear,
                 this::confirmBulkUnlinkDefault,
-                this::openTimeInterpolationPopup
+                this::openTimeInterpolationPopup,
+                this::onServerRowsUpdated
         );
 
         PathMarkerBlockEntity.ChapterNbtData data = ChapterMarkerChain.selectedChapterData(marker, selectedPathId, selectedChapterId);
@@ -199,6 +209,7 @@ public class MarkerEditScreen extends ArdaPathsScreen {
 
         if (reloadFromMarker) {
             state.loadFrom(data);
+            applyServerChapterStart();
             selfHealChapterStartIfUnset();
         }
 
@@ -860,29 +871,16 @@ public class MarkerEditScreen extends ArdaPathsScreen {
                 .setEnabled(true)
                 .setOnChange(checked -> {
                     if (checked && requiresChapterStartReplacement()) {
+                        commitInputsToFields();
                         state.setChapterStart(false);
-                        if (displayChapterTitleOnTrail != null) {
-                            displayChapterTitleOnTrail.setEnabled(false);
-                        }
                         this.minecraft.setScreen(new ConfirmationPopup(
                                 Component.translatable(
                                         "ardapaths.client.marker.configuration.screens.chapter_start_replace_popup",
                                         MARKER.getBlockPos().getX(),
                                         MARKER.getBlockPos().getY(),
                                         MARKER.getBlockPos().getZ()),
-                                () -> {
-                                    state.setChapterStart(true);
-                                    if (displayChapterTitleOnTrail != null) {
-                                        displayChapterTitleOnTrail.setEnabled(true);
-                                    }
-                                    this.minecraft.setScreen(this);
-                                    this.rebuildWidgets();
-                                },
-                                () -> {
-                                    state.setChapterStart(false);
-                                    this.minecraft.setScreen(this);
-                                    this.rebuildWidgets();
-                                },
+                                () -> applyChapterStartChoice(true),
+                                () -> applyChapterStartChoice(false),
                                 this
                         ));
                         return;
@@ -895,6 +893,16 @@ public class MarkerEditScreen extends ArdaPathsScreen {
                 })
                 .build()
         );
+    }
+
+    /**
+     * Preserves the chosen chapter-start value while the confirmation popup returns to this screen.
+     *
+     * @param chapterStart whether this marker should replace the configured chapter start
+     */
+    private void applyChapterStartChoice(boolean chapterStart) {
+        state.setChapterStart(chapterStart);
+        reloadFromMarker = false;
     }
 
     /**
@@ -1066,8 +1074,27 @@ public class MarkerEditScreen extends ArdaPathsScreen {
     public void tick() {
         tabs.get(activeTab).tick();
         markerList.tickSignature();
+        refreshAfterChapterStartSync();
 
         super.tick();
+    }
+
+    /**
+     * Refreshes chapter rows once the server mirror confirms a replacement chapter start, with a bounded fallback.
+     */
+    private void refreshAfterChapterStartSync() {
+        if (!pendingChapterStartSync) return;
+
+        ChapterData chapter = selectedChapter();
+        boolean syncArrived = chapter != null
+                && chapter.getCoordinates() != null
+                && chapter.getCoordinates().toBlockPos().equals(MARKER.getBlockPos());
+        boolean syncTimedOut = System.currentTimeMillis() - pendingSyncSinceMs >= CHAPTER_START_SYNC_TIMEOUT_MS;
+        if (!syncArrived && !syncTimedOut) return;
+
+        pendingChapterStartSync = false;
+        pendingSyncSinceMs = 0L;
+        markerList.requestChapterMarkers();
     }
 
     /**
@@ -1186,8 +1213,43 @@ public class MarkerEditScreen extends ArdaPathsScreen {
      * Saves the current marker and reconciles the mounted marker navigation list.
      */
     private void saveAndRefreshMarkerList() {
+        boolean replacingChapterStart = state.isChapterStart() && requiresChapterStartReplacement();
         save();
+        if (replacingChapterStart) {
+            pendingChapterStartSync = true;
+            pendingSyncSinceMs = System.currentTimeMillis();
+        }
         formHash = calculateFormHash();
+    }
+
+    /**
+     * Reconciles an unmodified open form with authoritative chapter-start data from fresh server rows.
+     */
+    private void onServerRowsUpdated() {
+        if (wasFormModified() || !applyServerChapterStart()) return;
+
+        reloadFromMarker = false;
+        rebuildWidgets();
+        formHash = calculateFormHash();
+    }
+
+    /**
+     * Applies the current marker's chapter-start flag from the active server row list.
+     *
+     * @return true when server data changed the form state
+     */
+    private boolean applyServerChapterStart() {
+        Optional<ChapterMarkerEntry> serverRow = markerList.serverRowFor(MARKER.getBlockPos());
+        if (serverRow.isEmpty()) return false;
+
+        boolean chapterStart = serverRow.get().chapterStart();
+        boolean changed = state.isChapterStart() != chapterStart;
+        state.setChapterStart(chapterStart);
+        if (!chapterStart && state.isShowChapterStartTitle()) {
+            state.setShowChapterStartTitle(false);
+            changed = true;
+        }
+        return changed;
     }
 
     /**
