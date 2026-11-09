@@ -74,7 +74,7 @@ public class ChapterUpdateHandler extends ServerPacketHandler<ChapterUpdatePacke
             chapterData.setDimension(existingChapter.getDimension());
         }
 
-        pathData.setChapter(chapterData);
+        pathData.placeChapter(chapterData);
         ArdaPaths.CONFIG_MANAGER.save();
         PacketRegistry.syncPathDataToClients(server);
 

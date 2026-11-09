@@ -163,7 +163,7 @@ public class Paths {
                 chapter.setCoordinates(existingChapter.getCoordinates());
                 chapter.setDimension(existingChapter.getDimension());
             }
-            path.setChapter(chapter);
+            path.placeChapter(chapter);
             configManager.save();
             ChapterUpdatePacket packet = new ChapterUpdatePacket(pathId, chapter);
             PacketRegistry.CHAPTER_UPDATE.send(packet);
@@ -173,7 +173,7 @@ public class Paths {
     public static void deleteChapter(String pathId, ChapterData chapter) {
         PathData path = config.getPath(pathId);
         if (path != null) {
-            path.removeChapter(chapter.getId());
+            path.removeChapterAndCompact(chapter.getId());
             configManager.save();
             ChapterDeletePacket packet = new ChapterDeletePacket(pathId, chapter.getId());
             PacketRegistry.CHAPTER_DELETE.send(packet);

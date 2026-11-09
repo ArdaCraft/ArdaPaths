@@ -32,6 +32,7 @@ public class ChapterData {
      * The order index of this chapter relative to others in the path.
      */
     @Getter
+    @Setter
     // Populated by Gson reflective deserialization; IntelliJ cannot trace the field access.
     @SuppressWarnings("unused")
     @SerializedName("index")

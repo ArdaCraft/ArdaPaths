@@ -7,6 +7,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import space.ajcool.ardapaths.ArdaPaths;
 import space.ajcool.ardapaths.core.consumers.networking.ServerPacketHandler;
 import space.ajcool.ardapaths.core.data.config.shared.PathData;
+import space.ajcool.ardapaths.core.networking.PacketRegistry;
 import space.ajcool.ardapaths.core.networking.packets.server.ChapterDeletePacket;
 
 /**
@@ -38,7 +39,8 @@ public class ChapterDeleteHandler extends ServerPacketHandler<ChapterDeletePacke
             return;
         }
 
-        pathData.removeChapter(chapterId);
+        pathData.removeChapterAndCompact(chapterId);
         ArdaPaths.CONFIG_MANAGER.save();
+        PacketRegistry.syncPathDataToClients(server);
     }
 }

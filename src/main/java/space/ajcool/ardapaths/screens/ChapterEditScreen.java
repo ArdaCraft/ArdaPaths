@@ -255,6 +255,8 @@ public class ChapterEditScreen extends ArdaPathsScreen {
                 })
                 .build()
         );
+        indexInput.setTooltip(Tooltip.create(Component.translatable(
+                "ardapaths.client.chapter.configuration.screens.index_shift_tooltip")));
 
         addRowLabel(y += 30, "ardapaths.client.chapter.configuration.screens.label.warp");
         warpInput = this.addRenderableWidget(InputBoxWidget.create()
