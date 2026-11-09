@@ -7,9 +7,7 @@ import space.ajcool.ardapaths.core.data.TimeActivation;
 import space.ajcool.ardapaths.core.data.TimeOfDay;
 import space.ajcool.ardapaths.screens.widgets.TextValidationError;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Tests for pure marker time-source selection rules.
@@ -169,6 +167,53 @@ class TimeSourceRulesTest {
     @Test
     void nearestTrailElementAcceptsDistanceWithinEpsilon() {
         assertTrue(TimeSourceRules.isNearestTrailElement(4.0000005D, 4.0D));
+    }
+
+    /**
+     * Verifies an active nearby segment remains selected over a crossing leg.
+     */
+    @Test
+    void currentSegmentKeptAtNonAdjacentCrossing() {
+        assertTrue(TimeSourceRules.shouldKeepCurrentSegment(true, 4.0D, false));
+    }
+
+    /**
+     * Verifies an adjacent segment can take control at a normal trail vertex.
+     */
+    @Test
+    void currentSegmentReleasedForAdjacentCandidate() {
+        assertFalse(TimeSourceRules.shouldKeepCurrentSegment(true, 4.0D, true));
+    }
+
+    /**
+     * Verifies continuity ends after the player moves too far laterally from the current segment.
+     */
+    @Test
+    void currentSegmentReleasedBeyondContinuityRange() {
+        assertFalse(TimeSourceRules.shouldKeepCurrentSegment(true, 16.01D, false));
+    }
+
+    /**
+     * Verifies an inactive segment cannot retain control.
+     */
+    @SuppressWarnings("ConstantValue")
+    @Test
+    void inactiveCurrentSegmentReleased() {
+        assertFalse(TimeSourceRules.shouldKeepCurrentSegment(false, 4.0D, false));
+    }
+
+    /**
+     * Verifies consecutive forward and backward segments are adjacent while crossing segments are not.
+     */
+    @Test
+    void segmentAdjacencyFollowsAuthoredEndpoints() {
+        BlockPos a = pos(0, 0, 0);
+        BlockPos b = pos(10, 0, 0);
+        BlockPos c = pos(20, 0, 0);
+
+        assertTrue(TimeSourceRules.areAdjacent(a, b, b, c));
+        assertTrue(TimeSourceRules.areAdjacent(b, c, a, b));
+        assertFalse(TimeSourceRules.areAdjacent(a, b, pos(5, 0, -5), pos(5, 0, 5)));
     }
 
     /**

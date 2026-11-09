@@ -21,6 +21,11 @@ final class TimeSourceRules {
     private static final double EPSILON = 1.0E-6D;
 
     /**
+     * Maximum lateral distance from the controlling computed segment where continuity is preserved, in blocks.
+     */
+    private static final double SEGMENT_CONTINUITY_RANGE = 4.0D;
+
+    /**
      * Prevents construction of this utility class.
      */
     private TimeSourceRules() {
@@ -99,6 +104,38 @@ final class TimeSourceRules {
      */
     static boolean isNearestTrailElement(double candidateDistanceSquared, double nearestTrailDistanceSquared) {
         return candidateDistanceSquared <= nearestTrailDistanceSquared + EPSILON;
+    }
+
+    /**
+     * Determines whether the current computed segment should remain selected over a non-adjacent candidate.
+     *
+     * @param currentActive whether the current segment remains an active computed source
+     * @param currentDistanceSquared squared lateral distance from the player to the current segment
+     * @param candidateAdjacent whether the nearest candidate is directly chained to the current segment
+     * @return true when segment continuity should override geometric nearest-source selection
+     */
+    static boolean shouldKeepCurrentSegment(boolean currentActive,
+                                            double currentDistanceSquared,
+                                            boolean candidateAdjacent) {
+        return currentActive
+                && currentDistanceSquared <= Mth.square(SEGMENT_CONTINUITY_RANGE)
+                && !candidateAdjacent;
+    }
+
+    /**
+     * Determines whether two directed segments are consecutive in either travel direction.
+     *
+     * @param firstStart first segment start position
+     * @param firstEnd first segment end position
+     * @param secondStart second segment start position
+     * @param secondEnd second segment end position
+     * @return true when the second segment follows the first or precedes it in the authored chain
+     */
+    static boolean areAdjacent(BlockPos firstStart,
+                               BlockPos firstEnd,
+                               BlockPos secondStart,
+                               BlockPos secondEnd) {
+        return firstEnd.equals(secondStart) || firstStart.equals(secondEnd);
     }
 
     /**

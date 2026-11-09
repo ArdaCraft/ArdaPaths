@@ -10,8 +10,7 @@ import space.ajcool.ardapaths.screens.widgets.TextValidationError;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Tests the authored marker time chain rules independently of client rendering state.
@@ -129,6 +128,34 @@ class MarkerTimeChainTest {
     }
 
     /**
+     * Verifies each leg of a crossing loop retains its own computed timeline through the intersection.
+     */
+    @SuppressWarnings("ConstantValue")
+    @Test
+    void crossingLoopKeepsCurrentLeg() {
+        Chain chain = new Chain();
+        chain.add("A", block(-10, -10), 8000, TimeActivation.COMPUTED, 0, "B");
+        chain.add("B", block(10, 10), 10000, TimeActivation.COMPUTED, 0, "C");
+        chain.add("C", block(20, 10), 16000, TimeActivation.COMPUTED, 0, "D");
+        chain.add("D", block(10, -10), 18000, TimeActivation.COMPUTED, 0, "E");
+        chain.add("E", block(-10, 10), 22000, TimeActivation.COMPUTED, 0, null);
+
+        long previous = 8000L;
+        for (int coordinate = -8; coordinate <= 8; coordinate += 2) {
+            Long selected = chain.selectedTime(pos(coordinate, coordinate), previous);
+            assertTrue(selected != null && selected >= previous && selected >= 8000L && selected <= 10000L);
+            previous = selected;
+        }
+
+        previous = 18000L;
+        for (int coordinate = 8; coordinate >= -8; coordinate -= 2) {
+            Long selected = chain.selectedTime(pos(coordinate, -coordinate), previous);
+            assertTrue(selected != null && selected >= previous && selected >= 18000L && selected <= 22000L);
+            previous = selected;
+        }
+    }
+
+    /**
      * Builds the A-F reference marker chain used by the plan.
      *
      * @return reference chain
@@ -196,6 +223,11 @@ class MarkerTimeChainTest {
         private final Map<String, Node> nodes = new LinkedHashMap<>();
 
         /**
+         * Computed segment selected by the previous evaluation, when one retained control.
+         */
+        private Segment currentSegment;
+
+        /**
          * Adds a node to the chain.
          *
          * @param id              node ID
@@ -219,6 +251,7 @@ class MarkerTimeChainTest {
         Long selectedTime(Vec3 playerPos, Long lastApplied) {
             Long radial = radialTime(playerPos, lastApplied);
             if (radial != null) {
+                currentSegment = null;
                 return radial;
             }
 
@@ -227,6 +260,7 @@ class MarkerTimeChainTest {
                 return segment;
             }
 
+            currentSegment = null;
             return markerTime(playerPos);
         }
 
@@ -295,9 +329,56 @@ class MarkerTimeChainTest {
                 }
             }
 
+            Candidate<Segment> continuing = continuingSegment(playerPos);
+            boolean candidateAdjacent = continuing != null
+                    && candidate != null
+                    && TimeSourceRules.areAdjacent(
+                            continuing.value().start().position(),
+                            continuing.value().end().position(),
+                            candidate.value().start().position(),
+                            candidate.value().end().position());
+            if (continuing != null
+                    && TimeSourceRules.shouldKeepCurrentSegment(
+                            true,
+                            continuing.distanceSquared(),
+                            candidateAdjacent)) {
+                candidate = continuing;
+            }
+
+            currentSegment = candidate == null ? null : candidate.value();
+
             return candidate == null
                     ? null
                     : TimeSourceRules.segmentTime(candidate.value().start().timeOfDay(), candidate.value().end().timeOfDay(), candidate.value().progress());
+        }
+
+        /**
+         * Re-evaluates the previously selected computed segment at the current player position.
+         *
+         * @param playerPos player position
+         * @return refreshed current segment, or null when it is no longer active
+         */
+        private Candidate<Segment> continuingSegment(Vec3 playerPos) {
+            if (currentSegment == null) {
+                return null;
+            }
+
+            Node start = currentSegment.start();
+            Node end = currentSegment.end();
+            TimeSourceRules.SegmentProjection projection = TimeSourceRules.projectOntoSegment(
+                    playerPos,
+                    start.position(),
+                    end.position());
+            boolean active = TimeSourceRules.isComputedSegmentActive(
+                    start.timeOfDay(),
+                    end.timeOfDay(),
+                    end.activation(),
+                    projection.overshoot(),
+                    TimeSourceRules.arrivalRange(start.activationRange()),
+                    TimeSourceRules.arrivalRange(end.activationRange()));
+            return active
+                    ? new Candidate<>(new Segment(start, end, projection.progress()), projection.distanceSquared())
+                    : null;
         }
 
         /**
