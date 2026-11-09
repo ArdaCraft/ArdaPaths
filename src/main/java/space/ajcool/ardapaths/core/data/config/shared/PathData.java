@@ -158,14 +158,69 @@ public class PathData {
     }
 
     /**
-     * Removes the chapter with the given ID.
+     * Places a new or edited chapter at its requested index while keeping affected chapter indexes unique.
+     * The default chapter remains fixed unless it is itself being edited.
+     *
+     * @param chapter the new or edited chapter data
+     */
+    public void placeChapter(ChapterData chapter) {
+        ChapterData existing = chapters.get(chapter.getId());
+        int newIndex = chapter.getIndex();
+
+        if (existing == null) {
+            boolean indexTaken = chapters.values().stream()
+                    .anyMatch(candidate -> candidate.getIndex() == newIndex);
+            if (indexTaken) {
+                chapters.values().stream()
+                        .filter(candidate -> !isDefaultChapter(candidate))
+                        .filter(candidate -> candidate.getIndex() >= newIndex)
+                        .forEach(candidate -> candidate.setIndex(candidate.getIndex() + 1));
+            }
+        } else {
+            int oldIndex = existing.getIndex();
+            if (newIndex < oldIndex) {
+                chapters.values().stream()
+                        .filter(candidate -> candidate != existing)
+                        .filter(candidate -> !isDefaultChapter(candidate))
+                        .filter(candidate -> candidate.getIndex() >= newIndex && candidate.getIndex() < oldIndex)
+                        .forEach(candidate -> candidate.setIndex(candidate.getIndex() + 1));
+            } else if (newIndex > oldIndex) {
+                chapters.values().stream()
+                        .filter(candidate -> candidate != existing)
+                        .filter(candidate -> !isDefaultChapter(candidate))
+                        .filter(candidate -> candidate.getIndex() > oldIndex && candidate.getIndex() <= newIndex)
+                        .forEach(candidate -> candidate.setIndex(candidate.getIndex() - 1));
+            }
+        }
+
+        chapters.put(chapter.getId(), chapter);
+    }
+
+    /**
+     * Removes a chapter and closes the index gap for every later non-default chapter.
      *
      * @param id the ID of the chapter to remove
-     * @return this PathData instance for chaining
      */
-    @SuppressWarnings("UnusedReturnValue")
-    public PathData removeChapter(String id) {
-        chapters.remove(id);
-        return this;
+    public void removeChapterAndCompact(String id) {
+        ChapterData removed = chapters.remove(id);
+        if (removed == null) {
+            return;
+        }
+
+        chapters.values().stream()
+                .filter(chapter -> !isDefaultChapter(chapter))
+                .filter(chapter -> chapter.getIndex() > removed.getIndex())
+                .forEach(chapter -> chapter.setIndex(chapter.getIndex() - 1));
+    }
+
+    /**
+     * Identifies the reserved default chapter, which automatic reindexing must not move.
+     *
+     * @param chapter the chapter to inspect
+     * @return true when the chapter uses the reserved default ID
+     */
+    @SuppressWarnings("BooleanMethodIsAlwaysInverted")
+    private boolean isDefaultChapter(ChapterData chapter) {
+        return chapter.getId().equalsIgnoreCase("default");
     }
 }

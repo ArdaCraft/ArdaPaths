@@ -159,13 +159,7 @@ public class DropdownWidget<T> extends AbstractWidget {
             int x = getX();
             int baseY = getY() + originalHeight;
 
-            // Build a combined list of items. When allowNull is true we add a null entry
-            // (which we later display as "None").
-            List<T> allItems = new ArrayList<>();
-            if (allowNull) {
-                allItems.add(null);
-            }
-            allItems.addAll(options);
+            List<T> allItems = allItems();
 
             int totalItems = allItems.size();
             int visibleCount = Math.min(totalItems, maxVisibleOptions);
@@ -209,7 +203,7 @@ public class DropdownWidget<T> extends AbstractWidget {
         } else if (selected) {
             state = PanelState.SELECTED;
         }
-        renderBox(context, x, y, item, textRenderer, width, originalHeight, state, cap);
+        renderBox(context, x, y, item, textRenderer, width, originalHeight, state, cap, false);
     }
 
     /**
@@ -224,14 +218,23 @@ public class DropdownWidget<T> extends AbstractWidget {
      * @param height the height of the box
      * @param state visual panel state
      * @param cap caps to draw for this box
+     * @param reserveArrowSpace whether space must be left for the header arrow
      */
     private void renderBox(GuiGraphics context, int x, int y, T item, Font textRenderer,
-                           int width, int height, PanelState state, SliceCap cap) {
+                           int width, int height, PanelState state, SliceCap cap, boolean reserveArrowSpace) {
         GuiTextures.drawPanelSegment(context, x, y, width, height, state, cap);
         Component display = (item == null) ? nullDisplay : optionDisplay.apply(item);
         int textX = x + 4;
         int textY = y + (height - textRenderer.lineHeight) / 2;
-        context.drawString(textRenderer, display, textX, textY, 0xFFFFFF);
+        int arrowWidth = reserveArrowSpace ? textRenderer.width(expanded ? "▲" : "▼") + 4 : 0;
+        int availableWidth = Math.max(0, width - 8 - arrowWidth);
+        Component renderedDisplay = display;
+        if (textRenderer.width(display) > availableWidth) {
+            String ellipsis = "…";
+            int trimmedWidth = Math.max(0, availableWidth - textRenderer.width(ellipsis));
+            renderedDisplay = Component.literal(textRenderer.plainSubstrByWidth(display.getString(), trimmedWidth) + ellipsis);
+        }
+        context.drawString(textRenderer, renderedDisplay, textX, textY, 0xFFFFFF);
     }
 
     @Override
@@ -242,7 +245,7 @@ public class DropdownWidget<T> extends AbstractWidget {
 
         PanelState state = (mouseX >= x && mouseX <= x + originalWidth
                 && mouseY >= y && mouseY <= y + originalHeight) ? PanelState.HOVERED : PanelState.SELECTED;
-        renderBox(context, x, y, selected, textRenderer, originalWidth, originalHeight, state, SliceCap.FULL);
+        renderBox(context, x, y, selected, textRenderer, originalWidth, originalHeight, state, SliceCap.FULL, true);
 
         String arrow = expanded ? "▲" : "▼";
         int arrowX = x + originalWidth - textRenderer.width(arrow) - 4;
@@ -258,22 +261,16 @@ public class DropdownWidget<T> extends AbstractWidget {
     public void onClick(double mouseX, double mouseY) {
         if (!expanded) {
             expanded = true;
-            scrollOffset = 0;
-            List<T> allItems = new ArrayList<>();
-            if (allowNull) {
-                allItems.add(null);
-            }
-            allItems.addAll(options);
+            List<T> allItems = allItems();
             int totalItems = allItems.size();
             int visibleCount = Math.min(totalItems, maxVisibleOptions);
+            int selectedIndex = allItems.indexOf(selected);
+            scrollOffset = selectedIndex < 0 ? 0 : Math.max(0,
+                    Math.min(selectedIndex - visibleCount / 2, totalItems - visibleCount));
             this.height = originalHeight + visibleCount * originalHeight;
         } else {
             int dropdownTop = getY() + originalHeight;
-            List<T> allItems = new ArrayList<>();
-            if (allowNull) {
-                allItems.add(null);
-            }
-            allItems.addAll(options);
+            List<T> allItems = allItems();
             int totalItems = allItems.size();
             int visibleCount = Math.min(totalItems, maxVisibleOptions);
             int dropdownBottom = dropdownTop + visibleCount * originalHeight;
@@ -308,11 +305,7 @@ public class DropdownWidget<T> extends AbstractWidget {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
         if (expanded) {
-            List<T> allItems = new ArrayList<>();
-            if (allowNull) {
-                allItems.add(null);
-            }
-            allItems.addAll(options);
+            List<T> allItems = allItems();
             int totalItems = allItems.size();
             if (totalItems > maxVisibleOptions) {
                 // Adjust scrollOffset
@@ -328,6 +321,20 @@ public class DropdownWidget<T> extends AbstractWidget {
     @Override
     protected void updateWidgetNarration(NarrationElementOutput builder) {
         defaultButtonNarrationText(builder);
+    }
+
+    /**
+     * Builds the ordered list displayed by the expanded dropdown, including its optional null entry.
+     *
+     * @return a mutable combined list of dropdown entries
+     */
+    private List<T> allItems() {
+        List<T> allItems = new ArrayList<>();
+        if (allowNull) {
+            allItems.add(null);
+        }
+        allItems.addAll(options);
+        return allItems;
     }
 
     /**

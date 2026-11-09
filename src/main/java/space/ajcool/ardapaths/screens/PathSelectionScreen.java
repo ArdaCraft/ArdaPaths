@@ -25,6 +25,7 @@ import space.ajcool.ardapaths.paths.rendering.ProximityRenderer;
 import space.ajcool.ardapaths.paths.rendering.TrailRenderer;
 import space.ajcool.ardapaths.paths.rendering.objects.AnimatedMessage;
 import space.ajcool.ardapaths.screens.layout.ScreenLayout;
+import space.ajcool.ardapaths.screens.widgets.ChapterStepper;
 import space.ajcool.ardapaths.screens.widgets.CheckboxWidget;
 import space.ajcool.ardapaths.screens.widgets.DropdownWidget;
 import space.ajcool.ardapaths.screens.widgets.TextWidget;
@@ -146,7 +147,7 @@ public class PathSelectionScreen extends ArdaPathsScreen
         var uiElementVerticalGap = UI_ELEMENT_HEIGHT + UI_ELEMENT_SPACING;
 
         this.addRenderableWidget(initializePathSelectionDropDown(center - UI_ELEMENT_WIDTH - horizontalHalfCenterGap, y += uiElementVerticalGap + TITLE_SPACING));
-        this.addRenderableWidget(this.initializeChapterSelectionDropDown(center + horizontalHalfCenterGap, y, currentPath, currentChapter));
+        this.initializeChapterSelectionDropDown(center + horizontalHalfCenterGap, y, currentPath, currentChapter);
         this.addRenderableWidget(initializeReturnToChapterStartButton(center - UI_ELEMENT_WIDTH - horizontalHalfCenterGap,y+= uiElementVerticalGap));
         this.addRenderableWidget(initializeReturnToPathButton(center + horizontalHalfCenterGap,y));
 
@@ -176,7 +177,7 @@ public class PathSelectionScreen extends ArdaPathsScreen
     /**
      * Creates the dropdown for selecting which path to follow.
      *
-     * @param center the x coordinate of the dropdown center
+     * @param center the x coordinate of the path dropdown
      * @param y the y coordinate of the dropdown
      * @return the configured path selection dropdown
      */
@@ -220,19 +221,18 @@ public class PathSelectionScreen extends ArdaPathsScreen
     /**
      * Creates the dropdown for selecting which chapter to follow within the current path.
      *
-     * @param center the x coordinate of the dropdown center
+     * @param x the x coordinate of the complete chapter stepper
      * @param y the y coordinate of the dropdown
      * @param currentPath the path data for populating available chapters
      * @param currentChapter the currently selected chapter
-     * @return the configured chapter selection dropdown
      */
-    private @NotNull DropdownWidget<ChapterData> initializeChapterSelectionDropDown(int center, int y, PathData currentPath, ChapterData currentChapter) {
+    private void initializeChapterSelectionDropDown(int x, int y, PathData currentPath, ChapterData currentChapter) {
 
         List<ChapterData> chapterData = currentPath != null ? new ArrayList<>(currentPath.getVisibleChapters()) : new ArrayList<>();
 
-        return DropdownWidget.<ChapterData>create()
-                .setPosition(center, y)
-                .setSize(UI_ELEMENT_WIDTH, UI_ELEMENT_HEIGHT)
+        DropdownWidget<ChapterData> dropdown = DropdownWidget.<ChapterData>create()
+                .setPosition(x + 22, y)
+                .setSize(UI_ELEMENT_WIDTH - 44, UI_ELEMENT_HEIGHT)
                 .setTitle(Component.translatable("ardapaths.client.configuration.screens.select_chapter"))
                 .setOptions(chapterData)
                 .setOptionDisplay(item ->
@@ -241,18 +241,24 @@ public class PathSelectionScreen extends ArdaPathsScreen
                     return Component.literal(item.getName());
                 })
                 .setSelected(currentChapter)
-                .setOnSelect(chapter ->
-                {
-                    selectedChapterId = chapter == null ? "default" : chapter.getId();
-
-                    // Reset last visited node data
-                    ArdaPathsClient.lastVisitedTrailNodeData = null;
-
-                    Paths.gotoChapter(selectedChapterId, false);
-
-                    this.rebuildWidgets();
-                })
+                .setOnSelect(this::selectChapter)
                 .build();
+
+        ChapterStepper.build(this::addRenderableWidget, x, y, UI_ELEMENT_WIDTH,
+                UI_ELEMENT_HEIGHT, dropdown, this::selectChapter);
+    }
+
+    /**
+     * Applies a chapter selection from either the dropdown or an adjacent-chapter button.
+     *
+     * @param chapter selected chapter
+     */
+    private void selectChapter(ChapterData chapter) {
+        selectedChapterId = chapter == null ? "default" : chapter.getId();
+
+        ArdaPathsClient.lastVisitedTrailNodeData = null;
+        Paths.gotoChapter(selectedChapterId, false);
+        this.rebuildWidgets();
     }
 
     /**

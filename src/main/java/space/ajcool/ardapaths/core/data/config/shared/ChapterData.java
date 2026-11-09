@@ -27,6 +27,7 @@ public class ChapterData {
      * The order index of this chapter relative to others in the path.
      */
     @Getter
+    @Setter
     @SerializedName("index")
     private int index;
 

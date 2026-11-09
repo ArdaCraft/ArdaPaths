@@ -33,10 +33,7 @@ import space.ajcool.ardapaths.mc.blocks.entities.PathMarkerBlockEntity;
 import space.ajcool.ardapaths.paths.Paths;
 import space.ajcool.ardapaths.paths.rendering.TrailRenderer;
 import space.ajcool.ardapaths.screens.marker.*;
-import space.ajcool.ardapaths.screens.widgets.CheckboxWidget;
-import space.ajcool.ardapaths.screens.widgets.DropdownWidget;
-import space.ajcool.ardapaths.screens.widgets.TabBarWidget;
-import space.ajcool.ardapaths.screens.widgets.TextWidget;
+import space.ajcool.ardapaths.screens.widgets.*;
 
 import java.util.*;
 import java.util.function.Supplier;
@@ -766,9 +763,9 @@ public class MarkerEditScreen extends ArdaPathsScreen {
         var selection = ArdaPathsClient.CONFIG.getPath(selectedPathId);
         var selectedChapter = selection != null ? selection.getChapter(selectedChapterId) : null;
 
-        this.addRenderableWidget(DropdownWidget.<ChapterData>create()
-                .setPosition(x, y)
-                .setSize(175, 20)
+        DropdownWidget<ChapterData> dropdown = DropdownWidget.<ChapterData>create()
+                .setPosition(x + 22, y)
+                .setSize(131, 20)
                 .setTitle(Component.translatable("ardapaths.client.marker.configuration.screens.chapter"))
                 .setOptionDisplay(item ->
                 {
@@ -782,15 +779,23 @@ public class MarkerEditScreen extends ArdaPathsScreen {
                 })
                 .setOptions(chapters)
                 .setSelected(selectedChapter)
-                .setOnSelect(chapter ->
-                {
-                    selectedChapterId = chapter.getId();
-                    markerList.resetChapter(selectedPathId, selectedChapterId);
-                    syncPathfinderSelection();
-                    this.rebuildWidgets();
-                })
-                .build()
-        );
+                .setOnSelect(this::selectChapter)
+                .build();
+
+        ChapterStepper.build(this::addRenderableWidget, x, y, 175, 20,
+                dropdown, this::selectChapter);
+    }
+
+    /**
+     * Applies a chapter selection from either the dropdown or an adjacent-chapter button.
+     *
+     * @param chapter selected chapter
+     */
+    private void selectChapter(ChapterData chapter) {
+        selectedChapterId = chapter.getId();
+        markerList.resetChapter(selectedPathId, selectedChapterId);
+        syncPathfinderSelection();
+        this.rebuildWidgets();
     }
 
     /**
