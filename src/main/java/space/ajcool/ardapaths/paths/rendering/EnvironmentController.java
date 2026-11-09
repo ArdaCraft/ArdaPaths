@@ -284,6 +284,21 @@ public final class EnvironmentController {
 
         TimeCandidate radial = nearestRadialCandidate(playerPos);
         TimeCandidate computed = nearestSegmentCandidate(playerPos, trailDistanceSquared);
+        TimeCandidate continuing = continuingSegmentCandidate(playerPos);
+        boolean candidateAdjacent = continuing != null
+                && computed != null
+                && TimeSourceRules.areAdjacent(
+                        continuing.source().markerPos(),
+                        continuing.source().nextPos(),
+                        computed.source().markerPos(),
+                        computed.source().nextPos());
+        if (continuing != null
+                && TimeSourceRules.shouldKeepCurrentSegment(
+                        true,
+                        continuing.distanceSquared(),
+                        candidateAdjacent)) {
+            computed = continuing;
+        }
         TimeCandidate arrival = nearestArrivalCandidate(playerPos);
         TimeSource selected = radial == null
                 ? computed == null ? arrival == null ? null : arrival.source() : computed.source()
@@ -444,6 +459,41 @@ public final class EnvironmentController {
         }
 
         return nearest;
+    }
+
+    /**
+     * Rebuilds the currently controlling computed segment from the nodes collected this tick.
+     *
+     * @param playerPos precise player position
+     * @return refreshed current segment candidate, or null when it is no longer available or active
+     */
+    private static TimeCandidate continuingSegmentCandidate(Vec3 playerPos) {
+        if (controllingSource == null || controllingSource.type() != TimeSourceType.COMPUTED) {
+            return null;
+        }
+
+        BlockPos startPos = controllingSource.markerPos();
+        BlockPos endPos = controllingSource.nextPos();
+        TimeNode startNode = timeNodes.get(startPos);
+        TimeNode endNode = timeNodes.get(endPos);
+        if (startNode == null || endNode == null || !Objects.equals(startNode.nextPos(), endPos)) {
+            return null;
+        }
+
+        TimeSourceRules.SegmentProjection projection = TimeSourceRules.projectOntoSegment(playerPos, startPos, endPos);
+        if (!TimeSourceRules.isComputedSegmentActive(
+                startNode.timeOfDay(),
+                endNode.timeOfDay(),
+                endNode.timeActivation(),
+                projection.overshoot(),
+                TimeSourceRules.arrivalRange(startNode.activationRange()),
+                TimeSourceRules.arrivalRange(endNode.activationRange()))) {
+            return null;
+        }
+
+        return new TimeCandidate(
+                new TimeSource(TimeSourceType.COMPUTED, startPos, endPos, startNode, endNode),
+                projection.distanceSquared());
     }
 
     /**
