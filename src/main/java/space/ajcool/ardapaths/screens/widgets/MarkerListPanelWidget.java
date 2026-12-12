@@ -17,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 import space.ajcool.ardapaths.core.Client;
 import space.ajcool.ardapaths.core.ModConstants;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.TimeOfDay;
 import space.ajcool.ardapaths.core.data.WeatherTypes;
 import space.ajcool.ardapaths.mc.blocks.entities.PathMarkerBlockEntity.ChapterNbtData;
@@ -736,7 +737,7 @@ public class MarkerListPanelWidget implements Renderable, GuiEventListener, Narr
         boolean hasWeather = hasWeatherData(row);
 
         if (hasTime) {
-            environment.append(Component.literal(TimeOfDay.format(row.timeOfDay())).withStyle(ChatFormatting.BLUE));
+            environment.append(Component.literal(ShireReckoningCalendar.format(row.timeOfDay())).withStyle(ChatFormatting.BLUE));
         }
 
         if (hasTime && hasWeather) {

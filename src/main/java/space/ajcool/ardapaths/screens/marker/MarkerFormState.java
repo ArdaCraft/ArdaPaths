@@ -5,7 +5,7 @@ import lombok.Setter;
 import net.minecraft.core.BlockPos;
 import space.ajcool.ardapaths.core.data.BitPacker;
 import space.ajcool.ardapaths.core.data.TimeActivation;
-import space.ajcool.ardapaths.core.data.TimeOfDay;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.WarpTarget;
 import space.ajcool.ardapaths.mc.blocks.entities.PathMarkerBlockEntity;
 
@@ -50,7 +50,7 @@ public class MarkerFormState {
     /** Weather ordinal selected for this marker, or unset when the player should keep current weather. */
     private int weather;
 
-    /** Absolute date-time ticks selected for this marker, or unset when the player should keep current time. */
+    /** Shire Reckoning absolute date-time ticks selected for this marker, or unset when the player should keep current time. */
     private long timeOfDay;
 
     /** Activation mode selected for applying the marker's time of day. */
@@ -97,7 +97,7 @@ public class MarkerFormState {
         fadeSpeed = unpackedMessageData[3];
         minOpacity = unpackedMessageData[4];
         weather = data.getWeather();
-        timeOfDay = data.getTimeOfDay();
+        timeOfDay = data.getEffectiveTime();
         timeActivation = data.getTimeActivation();
         autoTeleportTarget = data.getAutoTeleportTarget();
         lookAt = WarpTarget.formatCoordinates(data.getLookAt());
@@ -120,7 +120,11 @@ public class MarkerFormState {
         data.setDisplayChapterTitleOnTrail(chapterStart && showChapterStartTitle);
         data.setDisplayAboveBlocks(displayAboveBlocks);
         data.setWeather(weather);
-        data.setTimeOfDay(timeOfDay);
+        if (timeOfDay != data.getEffectiveTime()) {
+            // Only touch time keys when the editor changed the time, so unrelated edits do not silently migrate
+            // legacy Gregorian markers (that is what /ardapaths time update is for).
+            data.setTime(timeOfDay);
+        }
         data.setTimeActivation(timeActivation);
         data.setAutoTeleportTarget(autoTeleportTarget);
         data.setLookAt(WarpTarget.parseCoordinates(lookAt));
@@ -153,7 +157,7 @@ public class MarkerFormState {
                 fadeSpeed,
                 minOpacity,
                 weather,
-                TimeOfDay.snap(timeOfDay),
+                ShireReckoningCalendar.snap(timeOfDay),
                 timeActivation,
                 autoTeleportTarget,
                 lookAt,

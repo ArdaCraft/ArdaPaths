@@ -349,7 +349,7 @@ public class MarkerListController {
         return new MarkerListPanelWidget.MarkerRow(
                 rowMarker.getBlockPos().immutable(),
                 currentDimensionId(),
-                data.getTimeOfDay(),
+                data.getEffectiveTime(),
                 data.getWeather(),
                 data.getProximityMessage(),
                 data.hasMiscData(),

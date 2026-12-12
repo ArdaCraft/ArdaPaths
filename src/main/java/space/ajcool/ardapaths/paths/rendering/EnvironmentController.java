@@ -14,6 +14,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import space.ajcool.ardapaths.ArdaPathsClient;
 import space.ajcool.ardapaths.core.Client;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.TimeActivation;
 import space.ajcool.ardapaths.core.data.TimeOfDay;
 import space.ajcool.ardapaths.core.data.WeatherTypes;
@@ -372,7 +373,7 @@ public final class EnvironmentController {
                 ? null
                 : markerPos.offset(data.getTarget()).immutable();
         timeNodes.put(markerPos.immutable(), new TimeNode(
-                data.getTimeOfDay(),
+                data.getEffectiveTime(),
                 nextPos,
                 data.getActivationRange(),
                 data.getTimeActivation()));
@@ -662,7 +663,7 @@ public final class EnvironmentController {
         ClientLevel world = Client.world();
         appliedTime = world == null
                 ? 0.0D
-                : TimeOfDay.fromDayTime(ArdaPathsClient.CONFIG.getBaselineDate(), world.getDayTime());
+                : ShireReckoningCalendar.fromDayTime(ArdaPathsClient.CONFIG.getBaselineDate(), world.getDayTime());
         desiredTime = appliedTime;
         hasAppliedTime = true;
     }

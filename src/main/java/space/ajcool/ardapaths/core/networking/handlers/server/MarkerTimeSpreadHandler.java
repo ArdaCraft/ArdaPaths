@@ -13,6 +13,7 @@ import space.ajcool.ardapaths.core.PermissionHelper;
 import space.ajcool.ardapaths.core.backup.BackupJobRunner;
 import space.ajcool.ardapaths.core.backup.MarkerBatching;
 import space.ajcool.ardapaths.core.consumers.networking.RespondablePacketHandler;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.TimeActivation;
 import space.ajcool.ardapaths.core.data.TimeOfDay;
 import space.ajcool.ardapaths.core.data.TimeSpreadStatus;
@@ -250,7 +251,7 @@ public class MarkerTimeSpreadHandler extends RespondablePacketHandler<MarkerTime
 
         for (int index = 0; index < markers.size(); index++) {
             double weight = totalDistance <= 0.0D ? index / (double) gaps : distances[index] / totalDistance;
-            long time = TimeOfDay.snap(sourceTime + Math.round(delta * weight));
+            long time = ShireReckoningCalendar.snap(sourceTime + Math.round(delta * weight));
             updates.add(new MarkerUpdate(markers.get(index), time, TimeActivation.COMPUTED));
         }
 

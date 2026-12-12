@@ -35,7 +35,7 @@ The configuration screen allows editing of the marker properties. By default the
 - `Proximity messaage` the message displayed to players when they are within range of the marker
 - `Activation range` the range (in blocks) at which the proximity message is displayed. Weather also uses this range, with a 3-block minimum so markers without proximity messages can still trigger weather.
 - `Weather` the weather to apply when the marker is followed, or undefined to leave the current weather unchanged
-- `Date and Time` the date and time to apply when the marker is followed, in `DD/MM/YYYY HH:MM` format, or blank/null to leave the current time unchanged. This can be authored whether or not the client-side DaylightChangerStruggle mod is installed.
+- `Date and Time` the date and time to apply when the marker is followed, in `DD/MM/YYYY HH:MM` format, or blank/null to leave the current time unchanged. Dates use the simplified Shire Reckoning calendar: twelve months of 30 days each, so `29/02` and `30/02` are valid and there is no 31st (see [Marker time calendar](#marker-time-calendar)). This can be authored whether or not the client-side DaylightChangerStruggle mod is installed.
 - `Target Marker Date and Time` and `Target Marker ID` let the server spread date-time values from the current marker to another marker in the current editor path and chapter. Copy a marker ID with the marker ID button at the top of the editor; IDs use `<packed block position>`. The editor's selected path and chapter are used when saving. Spreads can cover multiple in-fiction days, and if the target date-time is earlier than the source, intermediate markers move backwards through time.
 - `Clear range` clears the date-time and activation mode on every marker from the current marker to the target marker, and removes the target marker settings from the current marker.
 - `Activation` chooses how marker time is applied: `Computed` interpolates from the previous timed marker along the trail, including across multiple dates, while `Marker Range` eases inside this marker's activation range. A marker's time stays in force after the marker is passed, until another time marker or computed segment takes over, the trail is left, the Pathfinder is sheathed, or dynamic environment is switched off.
@@ -94,7 +94,7 @@ The pathfinder is an item that allows players to select and follow paths. When u
 - `Light radius` - Default **14** - adjusts the held Pathfinder's shader-provided light radius from `0` (off) to `30`. Requires Iris and a shader pack that supports held-item lighting.
 - `Show trail waypoints` - Default **Off** - toggles waypoint markers for the next trail node
 - `Dynamic environmental effects` - Default **Off** - allows trail markers to change the time of day and the weather as you follow a path. Requires the client-side [DaylightChangerStruggle](https://github.com/JuggleStruggle/DaylightChangerStruggle) mod for time changes and the client-side [Weather Changer](https://github.com/Lucaslah/WeatherChanger) mod for weather changes - this option is hidden from the Pathfinder screen when neither is installed, and each effect is skipped when its mod is missing. Leaving the trail, disconnecting, changing dimensions, or turning this option off restores server-controlled weather.
-- `baseline_date` - Default `04/09/3006 12:00` - the date used when the world's current time of day is shown before any marker sets a time. The value uses `DD/MM/YYYY HH:MM`; only the date part is used. Changing it does not move markers that already have a date.
+- `baseline_date` - Default `04/09/3006 12:00` - the date used when the world's current time of day is shown before any marker sets a time. The value uses `DD/MM/YYYY HH:MM` in Shire Reckoning; only the date part is used. Changing it does not move markers that already have a date.
 - `pathfinder_light_radius` - Default `14` - the light radius supplied to shaders while the Pathfinder is held. Use `14` for torch strength, `0` to disable it, or any value from `0` to `30`; values outside that range are clamped. This requires Iris and a shader pack that supports held-item lighting, just like held torches, and can also be adjusted from the Pathfinder screen.
 
 While holding the Pathfinder near a marker with `Look At` coordinates, an eye prompt appears above the hotbar. Hold the Focus key, `Left Alt` by default, to ease the camera onto the authored point and keep it there; release the key to ease back to the view you had when you pressed it. When auto-walk is active and no nearby look-at target is available, pressing Focus immediately recentres the camera onto the trail instead of waiting for the normal idle delay.
@@ -147,6 +147,21 @@ New paths can be added to the `arda-paths/server.json` file with the following f
 ```
 
 Chapter starts resolve in this order: configured `coordinates` with `dimension`, then a resolvable `warp`, then missing. If a warp exists but the optional warp integration is unavailable or cannot resolve it, editor marker lists report an unresolvable chapter start instead of treating the chapter as unconfigured. When a warp-resolved start marker is found, or a backup finds a flagged chapter-start marker for a warp-backed chapter with no coordinates, ArdaPaths writes the coordinates back to `server.json` and syncs clients so later operations no longer depend on the warp.
+
+## Marker time calendar
+
+Marker times use a simplified **Shire Reckoning** calendar by default: twelve months of 30 days, 360 days a year. They are stored on the marker under the `shire_reckoning_time_of_day` NBT key.
+
+Markers authored before this change store a Gregorian time under `time_of_day`. That value is still read: when a marker has no Shire Reckoning time, its Gregorian time is converted on the fly to the same day, month, year and time (17 February stays 17 February). A Gregorian 31st becomes the 30th of the same month. Clearing a marker's time removes both keys.
+
+With DaylightChangerStruggle installed, its date readout shows the Shire Reckoning date while ArdaPaths controls the time, so dates such as 30 February display correctly.
+
+### Admin commands
+
+Both commands need the `ardapaths.edit` permission (or op level 2). They save the worlds, scan every saved marker in the background, and report in chat when done. Only one ArdaPaths backup, restore or time job runs at a time.
+
+- `/ardapaths time` counts marker blocks (and path/chapter entries) holding a Shire Reckoning time and a Gregorian time, out of the total, plus how many entries only have a Gregorian time.
+- `/ardapaths time update` adds a converted Shire Reckoning time to every entry that has a Gregorian time but no Shire Reckoning time. The Gregorian value is kept; markers without a time are not touched.
 
 ## Credits
 

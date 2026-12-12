@@ -644,6 +644,7 @@ public class BackupManager {
                 chapterNbtData.isDisplayAboveBlocks(),
                 chapterNbtData.getWeather(),
                 chapterNbtData.getTimeOfDay(),
+                chapterNbtData.getShireReckoningTimeOfDay(),
                 chapterNbtData.getTimeActivation().toNbtValue(),
                 chapterNbtData.getAutoTeleportTarget(),
                 WarpTarget.formatCoordinates(chapterNbtData.getLookAt()),

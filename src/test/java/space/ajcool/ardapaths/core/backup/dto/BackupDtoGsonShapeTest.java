@@ -104,6 +104,7 @@ class BackupDtoGsonShapeTest {
                 false,
                 1,
                 5_910_000L,
+                5_934_000L,
                 0,
                 "bag-end",
                 "1 2 3",
@@ -121,6 +122,7 @@ class BackupDtoGsonShapeTest {
         assertTrue(json.get("chapter_start").getAsBoolean());
         assertTrue(json.get("title_on_trail").getAsBoolean());
         assertFalse(json.get("display_above_blocks").getAsBoolean());
+        assertEquals(5_934_000L, json.get("shire_reckoning_time_of_day").getAsLong());
         assertEquals(0, json.get("time_transition_range").getAsInt());
         assertEquals("bag-end", json.get("auto_teleport_target").getAsString());
         assertEquals("multiworld:moria_big", json.get("target_marker_dimension").getAsString());

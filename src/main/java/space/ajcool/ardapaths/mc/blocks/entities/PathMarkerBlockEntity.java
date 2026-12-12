@@ -19,6 +19,7 @@ import org.jetbrains.annotations.Nullable;
 import space.ajcool.ardapaths.ArdaPaths;
 import space.ajcool.ardapaths.core.conversions.PathMarkerBlockEntityConverter;
 import space.ajcool.ardapaths.core.data.config.shared.PathData;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.TimeActivation;
 import space.ajcool.ardapaths.core.data.TimeOfDay;
 import space.ajcool.ardapaths.core.data.config.shared.Color;
@@ -399,11 +400,20 @@ public class PathMarkerBlockEntity extends BlockEntity implements NbtEncodeable 
         private int weather;
 
         /**
-         * Configured absolute date-time ticks, or {@link TimeOfDay#UNSET} when unset.
+         * Legacy Gregorian absolute date-time ticks ({@code time_of_day}), or {@link TimeOfDay#UNSET} when unset.
+         *
+         * <p>Kept for migration, backups, and older mod builds only. Runtime code reads {@link #getEffectiveTime()},
+         * which prefers {@link #shireReckoningTimeOfDay}.</p>
          */
         // Populated by Gson reflective deserialization; IntelliJ cannot trace the field access.
         @SuppressWarnings("unused")
         private long timeOfDay;
+
+        /**
+         * Default Shire Reckoning absolute date-time ticks ({@code shire_reckoning_time_of_day}), or
+         * {@link TimeOfDay#UNSET} when unset. See {@link ShireReckoningCalendar}.
+         */
+        private long shireReckoningTimeOfDay;
 
         /**
          * Activation mode used for the configured time of day.
@@ -428,7 +438,7 @@ public class PathMarkerBlockEntity extends BlockEntity implements NbtEncodeable 
         private long packedMessageData;
 
         private ChapterNbtData(CompoundTag nbt) {
-            this("", 0, null, null, "", null, "", false, false, true, UNSET, TimeOfDay.UNSET, TimeActivation.MARKER_RANGE, "", "", DEFAULT_PACKED_MESSAGE_DATA);
+            this("", 0, null, null, "", null, "", false, false, true, UNSET, TimeOfDay.UNSET, TimeOfDay.UNSET, TimeActivation.MARKER_RANGE, "", "", DEFAULT_PACKED_MESSAGE_DATA);
             this.applyNbt(nbt);
         }
 
@@ -451,6 +461,7 @@ public class PathMarkerBlockEntity extends BlockEntity implements NbtEncodeable 
             this.displayAboveBlocks = NbtEncodeable.getBooleanOrDefault(nbt, "display_above_blocks", true);
             this.weather = NbtEncodeable.getIntOrDefault(nbt, "weather", UNSET);
             this.timeOfDay = NbtEncodeable.getLongOrDefault(nbt, "time_of_day", TimeOfDay.UNSET);
+            this.shireReckoningTimeOfDay = NbtEncodeable.getLongOrDefault(nbt, "shire_reckoning_time_of_day", TimeOfDay.UNSET);
             this.timeActivation = TimeActivation.fromNbtValue(NbtEncodeable.getIntOrDefault(nbt, "time_transition_range", TimeActivation.MARKER_RANGE.toNbtValue()));
             this.autoTeleportTarget = NbtEncodeable.getStringOrEmpty(nbt, "auto_teleport_target");
             this.giveItem = NbtEncodeable.getStringOrEmpty(nbt, "give_item");
@@ -474,7 +485,58 @@ public class PathMarkerBlockEntity extends BlockEntity implements NbtEncodeable 
          * @return empty marker data for the chapter
          */
         public static ChapterNbtData empty(String chapterId) {
-            return new ChapterNbtData("", 0, null, null, "", null, chapterId, false, false, true, UNSET, TimeOfDay.UNSET, TimeActivation.MARKER_RANGE, "", "", DEFAULT_PACKED_MESSAGE_DATA);
+            return new ChapterNbtData("", 0, null, null, "", null, chapterId, false, false, true, UNSET, TimeOfDay.UNSET, TimeOfDay.UNSET, TimeActivation.MARKER_RANGE, "", "", DEFAULT_PACKED_MESSAGE_DATA);
+        }
+
+        /**
+         * Returns the marker time used at runtime: the Shire Reckoning time when set, otherwise the legacy Gregorian
+         * time converted to Shire Reckoning.
+         *
+         * @return effective Shire Reckoning ticks, or {@link TimeOfDay#UNSET} when no time is configured
+         */
+        public long getEffectiveTime() {
+            return ShireReckoningCalendar.effective(shireReckoningTimeOfDay, timeOfDay);
+        }
+
+        /**
+         * Checks whether this entry stores a Shire Reckoning time.
+         *
+         * @return true when {@code shire_reckoning_time_of_day} is set
+         */
+        public boolean hasShireReckoningTime() {
+            return shireReckoningTimeOfDay != TimeOfDay.UNSET;
+        }
+
+        /**
+         * Checks whether this entry stores a legacy Gregorian time.
+         *
+         * @return true when {@code time_of_day} is set
+         */
+        public boolean hasGregorianTime() {
+            return timeOfDay != TimeOfDay.UNSET;
+        }
+
+        /**
+         * Sets this entry's time in Shire Reckoning, the default calendar. The legacy Gregorian value is left as is
+         * because the Shire Reckoning value always takes precedence; passing {@link TimeOfDay#UNSET} clears both.
+         *
+         * @param shireTicks Shire Reckoning ticks, or {@link TimeOfDay#UNSET} to clear the time
+         */
+        public void setTime(long shireTicks) {
+            if (shireTicks == TimeOfDay.UNSET) {
+                clearTime();
+                return;
+            }
+
+            this.shireReckoningTimeOfDay = shireTicks;
+        }
+
+        /**
+         * Clears both the Shire Reckoning and the legacy Gregorian time so no fallback resurfaces.
+         */
+        public void clearTime() {
+            this.shireReckoningTimeOfDay = TimeOfDay.UNSET;
+            this.timeOfDay = TimeOfDay.UNSET;
         }
 
         /**
@@ -517,6 +579,7 @@ public class PathMarkerBlockEntity extends BlockEntity implements NbtEncodeable 
                     && displayAboveBlocks
                     && weather == UNSET
                     && timeOfDay == TimeOfDay.UNSET
+                    && shireReckoningTimeOfDay == TimeOfDay.UNSET
                     && timeActivation == TimeActivation.MARKER_RANGE
                     && autoTeleportTarget.isEmpty()
                     && giveItem.isEmpty()
@@ -544,6 +607,7 @@ public class PathMarkerBlockEntity extends BlockEntity implements NbtEncodeable 
             NbtEncodeable.putBooleanIfFalse(nbt, "display_above_blocks", displayAboveBlocks);
             NbtEncodeable.putIntIfNonDefault(nbt, "weather", weather, UNSET);
             NbtEncodeable.putLongIfNonDefault(nbt, "time_of_day", timeOfDay, TimeOfDay.UNSET);
+            NbtEncodeable.putLongIfNonDefault(nbt, "shire_reckoning_time_of_day", shireReckoningTimeOfDay, TimeOfDay.UNSET);
             NbtEncodeable.putIntIfNonDefault(nbt, "time_transition_range", timeActivation.toNbtValue(), TimeActivation.MARKER_RANGE.toNbtValue());
             NbtEncodeable.putStringIfNotEmpty(nbt, "auto_teleport_target", autoTeleportTarget);
             NbtEncodeable.putStringIfNotEmpty(nbt, "give_item", giveItem);

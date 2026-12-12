@@ -174,6 +174,7 @@ public class MarkerRestorer {
         NbtEncodeable.putBooleanIfFalse(chapterNbt, "display_above_blocks", node.displayAboveBlocks());
         NbtEncodeable.putIntIfNonDefault(chapterNbt, "weather", node.weather() == null ? PathMarkerBlockEntity.ChapterNbtData.UNSET : node.weather(), PathMarkerBlockEntity.ChapterNbtData.UNSET);
         NbtEncodeable.putLongIfNonDefault(chapterNbt, "time_of_day", restoredTimeOfDay(node.timeOfDay()), TimeOfDay.UNSET);
+        NbtEncodeable.putLongIfNonDefault(chapterNbt, "shire_reckoning_time_of_day", restoredTimeOfDay(node.shireReckoningTimeOfDay()), TimeOfDay.UNSET);
         TimeActivation timeActivation = node.timeTransitionRange() == null ? TimeActivation.MARKER_RANGE : TimeActivation.fromNbtValue(node.timeTransitionRange());
         NbtEncodeable.putIntIfNonDefault(chapterNbt, "time_transition_range", timeActivation.toNbtValue(), TimeActivation.MARKER_RANGE.toNbtValue());
         NbtEncodeable.putStringIfNotEmpty(chapterNbt, "auto_teleport_target", node.autoTeleportTarget() == null ? "" : node.autoTeleportTarget());

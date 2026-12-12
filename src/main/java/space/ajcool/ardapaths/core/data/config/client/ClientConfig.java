@@ -6,6 +6,7 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 import space.ajcool.ardapaths.core.Client;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.TimeOfDay;
 import space.ajcool.ardapaths.core.data.config.shared.ChapterData;
 import space.ajcool.ardapaths.core.data.config.shared.PathData;
@@ -14,7 +15,6 @@ import space.ajcool.ardapaths.paths.rendering.objects.AnimatedMessage;
 import space.ajcool.ardapaths.paths.rendering.objects.AnimatedTitle;
 import space.ajcool.ardapaths.screens.widgets.TextValidationError;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -143,15 +143,20 @@ public class ClientConfig {
     }
 
     /**
-     * @return the configured baseline date, or the default when the config value is invalid
+     * @return the configured Shire Reckoning baseline date, or the default when the config value is invalid
      */
-    public LocalDate getBaselineDate() {
+    public ShireReckoningCalendar.ShireDate getBaselineDate() {
         try {
-            return TimeOfDay.date(TimeOfDay.parse(baselineDate));
+            long ticks = ShireReckoningCalendar.parse(baselineDate);
+            if (ticks != TimeOfDay.UNSET) {
+                return ShireReckoningCalendar.date(ticks);
+            }
         } catch (TextValidationError exception) {
-            log.warn("[ArdaPaths] Invalid baseline_date '{}'; using {}", baselineDate, TimeOfDay.DEFAULT_BASELINE_DATE);
-            return TimeOfDay.DEFAULT_BASELINE_DATE;
+            // Fall through to the default below.
         }
+
+        log.warn("[ArdaPaths] Invalid baseline_date '{}'; using {}", baselineDate, ShireReckoningCalendar.DEFAULT_BASELINE_DATE);
+        return ShireReckoningCalendar.DEFAULT_BASELINE_DATE;
     }
 
     /**

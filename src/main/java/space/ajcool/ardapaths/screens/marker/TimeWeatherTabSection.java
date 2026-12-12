@@ -5,7 +5,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import space.ajcool.ardapaths.core.Client;
 import space.ajcool.ardapaths.core.data.TimeActivation;
-import space.ajcool.ardapaths.core.data.TimeOfDay;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.WeatherTypes;
 import space.ajcool.ardapaths.mc.blocks.entities.PathMarkerBlockEntity;
 import space.ajcool.ardapaths.screens.MarkerEditScreen;
@@ -140,7 +140,7 @@ public class TimeWeatherTabSection implements MarkerEditorTab {
         );
         timeOfDayInput.setTooltip(Tooltip.create(placeholder));
         timeOfDayInput.setValueListener(ignored -> timeOfDayInput.validateText());
-        timeOfDayInput.setValue(TimeOfDay.format(state.getTimeOfDay()));
+        timeOfDayInput.setValue(ShireReckoningCalendar.format(state.getTimeOfDay()));
         previousTimeSuggestion = PreviousTimeSuggestion.create(timeOfDayInput, previousTimeSupplier, x, y + 22, width, 20, screen::add);
 
         Component rangeLabel = Component.translatable("ardapaths.client.marker.configuration.screens.time_transition_range");

@@ -60,7 +60,7 @@
   "ardapaths.generic.save_changes": "Save changes ?",
   "ardapaths.generic.validation.form.errors": "Form validation failed. Please correct the errors and try again.",
   "ardapaths.generic.validation.error.integer": "Must be an integer.",
-  "ardapaths.generic.validation.error.time": "Must be a date and time in DD/MM/YYYY HH:MM format.",
+  "ardapaths.generic.validation.error.time": "Must be a Shire Reckoning date and time in DD/MM/YYYY HH:MM format (30 days per month).",
   "ardapaths.generic.validation.error.string.three_char_long": "Must be at least 3 characters long.",
   "ardapaths.generic.validation.error.string.too_long_32": "Cannot be more than 32 characters long.",
   "ardapaths.generic.validation.chapter.screens.no_path_selected": "No path selected.",

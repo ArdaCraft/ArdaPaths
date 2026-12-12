@@ -3,6 +3,7 @@ package space.ajcool.ardapaths.mc.blocks.entities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.TimeActivation;
 import space.ajcool.ardapaths.core.data.TimeOfDay;
 
@@ -29,6 +30,7 @@ class ChapterNbtDataTest {
         data.setDisplayAboveBlocks(false);
         data.setWeather(2);
         data.setTimeOfDay(5_922_000L);
+        data.setShireReckoningTimeOfDay(5_850_000L);
         data.setTimeActivation(TimeActivation.COMPUTED);
         data.setAutoTeleportTarget("bag-end");
         data.setGiveItem("minecraft:bread");
@@ -49,6 +51,7 @@ class ChapterNbtDataTest {
         assertEquals(data.isDisplayAboveBlocks(), restored.isDisplayAboveBlocks());
         assertEquals(data.getWeather(), restored.getWeather());
         assertEquals(data.getTimeOfDay(), restored.getTimeOfDay());
+        assertEquals(data.getShireReckoningTimeOfDay(), restored.getShireReckoningTimeOfDay());
         assertEquals(data.getTimeActivation(), restored.getTimeActivation());
         assertEquals(data.getAutoTeleportTarget(), restored.getAutoTeleportTarget());
         assertEquals(data.getGiveItem(), restored.getGiveItem());
@@ -68,6 +71,7 @@ class ChapterNbtDataTest {
         assertFalse(nbt.contains("display_above_blocks"));
         assertFalse(nbt.contains("weather"));
         assertFalse(nbt.contains("time_of_day"));
+        assertFalse(nbt.contains("shire_reckoning_time_of_day"));
         assertFalse(nbt.contains("time_transition_range"));
         assertFalse(nbt.contains("target_marker_dimension"));
         assertFalse(nbt.contains("target_marker"));
@@ -89,6 +93,57 @@ class ChapterNbtDataTest {
 
         assertEquals(5_910_000L, nbt.getLong("time_of_day"));
         assertEquals(5_910_000L, restored.getTimeOfDay());
+    }
+
+    /**
+     * Verifies the Shire Reckoning time is stored under its own key and wins over the legacy Gregorian time.
+     */
+    @Test
+    void shireReckoningTimeRoundTripsAndTakesPrecedence() {
+        PathMarkerBlockEntity.ChapterNbtData data = PathMarkerBlockEntity.ChapterNbtData.empty("shire");
+        data.setTimeOfDay(5_910_000L);
+        data.setTime(1_110_000L);
+
+        CompoundTag nbt = data.toNbt(new CompoundTag());
+        PathMarkerBlockEntity.ChapterNbtData restored = PathMarkerBlockEntity.ChapterNbtData.fromNbt(nbt);
+
+        assertEquals(1_110_000L, nbt.getLong("shire_reckoning_time_of_day"));
+        assertEquals(5_910_000L, nbt.getLong("time_of_day"));
+        assertTrue(restored.hasShireReckoningTime());
+        assertTrue(restored.hasGregorianTime());
+        assertEquals(1_110_000L, restored.getEffectiveTime());
+    }
+
+    /**
+     * Verifies a legacy Gregorian-only entry exposes its time converted to Shire Reckoning.
+     */
+    @Test
+    void legacyGregorianTimeIsConvertedOnRead() {
+        CompoundTag nbt = new CompoundTag();
+        nbt.putLong("time_of_day", 5_910_000L);
+
+        PathMarkerBlockEntity.ChapterNbtData restored = PathMarkerBlockEntity.ChapterNbtData.fromNbt(nbt);
+
+        assertFalse(restored.hasShireReckoningTime());
+        assertEquals(ShireReckoningCalendar.fromGregorianTicks(5_910_000L), restored.getEffectiveTime());
+        assertEquals("04/09/3006 12:00", ShireReckoningCalendar.format(restored.getEffectiveTime()));
+    }
+
+    /**
+     * Verifies clearing a time removes both calendars so the Gregorian fallback cannot resurface.
+     */
+    @Test
+    void clearingTimeClearsBothCalendars() {
+        PathMarkerBlockEntity.ChapterNbtData data = PathMarkerBlockEntity.ChapterNbtData.empty("shire");
+        data.setTimeOfDay(5_910_000L);
+        data.setTime(1_110_000L);
+
+        data.setTime(TimeOfDay.UNSET);
+
+        assertEquals(TimeOfDay.UNSET, data.getShireReckoningTimeOfDay());
+        assertEquals(TimeOfDay.UNSET, data.getTimeOfDay());
+        assertEquals(TimeOfDay.UNSET, data.getEffectiveTime());
+        assertTrue(data.isEmpty());
     }
 
     /**

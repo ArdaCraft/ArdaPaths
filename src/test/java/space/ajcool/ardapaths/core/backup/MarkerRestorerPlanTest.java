@@ -151,6 +151,7 @@ class MarkerRestorerPlanTest {
                 true,
                 PathMarkerBlockEntity.ChapterNbtData.UNSET,
                 TimeOfDay.UNSET,
+                TimeOfDay.UNSET,
                 null,
                 "",
                 "",
