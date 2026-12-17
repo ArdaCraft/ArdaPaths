@@ -11,7 +11,6 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import space.ajcool.ardapaths.core.backup.ChunkStorageAccess;
 import space.ajcool.ardapaths.core.backup.Minecraft261ChunkStorageAccess;
 import space.ajcool.ardapaths.core.data.TimeActivation;
-import space.ajcool.ardapaths.core.data.TimeOfDay;
 import space.ajcool.ardapaths.mc.blocks.entities.PathMarkerBlockEntity;
 
 import java.util.*;
@@ -137,7 +136,7 @@ public class MarkerResolver {
         /**
          * Applies computed time fields to this marker's selected chapter data.
          *
-         * @param timeOfDay           computed marker time
+         * @param timeOfDay           computed marker time in Shire Reckoning ticks
          * @param timeActivation computed time activation mode
          * @param pathId              path identifier
          * @param chapterId           chapter identifier
@@ -147,7 +146,7 @@ public class MarkerResolver {
             Map<String, PathMarkerBlockEntity.ChapterNbtData> chapters = pathData.computeIfAbsent(pathId, ignored -> new HashMap<>());
             PathMarkerBlockEntity.ChapterNbtData data = chapters.computeIfAbsent(chapterId, PathMarkerBlockEntity.ChapterNbtData::empty);
 
-            data.setTimeOfDay(timeOfDay);
+            data.setTime(timeOfDay);
             data.setTimeActivation(timeActivation);
             liveMarker.markUpdated();
         }
@@ -167,7 +166,7 @@ public class MarkerResolver {
             }
 
             if (time) {
-                data.setTimeOfDay(TimeOfDay.UNSET);
+                data.clearTime();
                 data.setTimeActivation(TimeActivation.MARKER_RANGE);
             }
 

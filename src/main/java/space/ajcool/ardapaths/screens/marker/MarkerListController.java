@@ -348,7 +348,7 @@ public class MarkerListController {
         PathMarkerBlockEntity.ChapterNbtData data = ChapterMarkerChain.selectedChapterData(rowMarker, pathId, chapterId);
         return new MarkerListPanelWidget.MarkerRow(
                 rowMarker.getBlockPos().immutable(),
-                data.getTimeOfDay(),
+                data.getEffectiveTime(),
                 data.getWeather(),
                 data.getProximityMessage(),
                 data.hasMiscData(),

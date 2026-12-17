@@ -46,7 +46,34 @@ public class ArdaPathsCommand {
                                 })
                                 .executes(context -> restore(context, StringArgumentType.getString(context, "file"), false))
                                 .then(literal("hard")
-                                        .executes(context -> restore(context, StringArgumentType.getString(context, "file"), true))))));
+                                        .executes(context -> restore(context, StringArgumentType.getString(context, "file"), true)))))
+                .then(literal("time")
+                        .executes(context -> time(context, false))
+                        .then(literal("update")
+                                .executes(context -> time(context, true)))));
+    }
+
+    /**
+     * Runs a marker time audit ({@code /ardapaths time}) or update ({@code /ardapaths time update}).
+     *
+     * <p>The audit counts markers holding Shire Reckoning (default) and legacy Gregorian times. The update adds a
+     * converted Shire Reckoning time to every entry that only has a Gregorian time; markers without a time are left
+     * untouched.</p>
+     *
+     * @param context command context
+     * @param update  whether Gregorian-only entries should be converted
+     * @return command result
+     */
+    private static int time(CommandContext<CommandSourceStack> context, boolean update) {
+        BackupJobRunner.JobStartResult result = BACKUP_RUNNER.tryStartTimeJob(context.getSource(), update);
+
+        if (!result.started()) {
+            context.getSource().sendSuccess(() -> Component.literal("An ArdaPaths job is already in progress: " + result.snapshot().format()), false);
+            return 0;
+        }
+
+        context.getSource().sendSuccess(() -> Component.literal("ArdaPaths marker time " + (update ? "update" : "scan") + " started; results will follow."), false);
+        return 1;
     }
 
     /**

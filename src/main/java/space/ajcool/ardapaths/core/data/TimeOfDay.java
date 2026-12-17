@@ -10,7 +10,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Utility for converting marker date-time settings between text and absolute Minecraft ticks.
+ * Utility for converting legacy Gregorian marker date-time settings between text and absolute Minecraft ticks.
+ *
+ * <p>This is the <strong>legacy</strong> timeline stored under the {@code time_of_day} marker NBT key. Shire Reckoning
+ * ({@link ShireReckoningCalendar}) is the default marker time; Gregorian values are still read and converted through
+ * {@link ShireReckoningCalendar#fromGregorianTicks(long)} when a marker has no Shire Reckoning time.</p>
  */
 public final class TimeOfDay {
 
@@ -42,7 +46,7 @@ public final class TimeOfDay {
     /**
      * Number of wall-clock minutes represented by a full in-game day.
      */
-    private static final int DAY_MINUTES = 1440;
+    static final int DAY_MINUTES = 1440;
 
     /**
      * Wall-clock hour represented by daytime tick zero.
@@ -207,7 +211,7 @@ public final class TimeOfDay {
      * @param ticks absolute ticks to convert
      * @return wall-clock minutes since midnight on {@link #EPOCH}
      */
-    private static long toClockMinutes(long ticks) {
+    static long toClockMinutes(long ticks) {
         return Math.round(ticks * DAY_MINUTES / (double) DAY_TICKS) + (DAWN_HOUR * 60L);
     }
 
@@ -217,7 +221,7 @@ public final class TimeOfDay {
      * @param clockMinutes wall-clock minutes since midnight on {@link #EPOCH}
      * @return absolute ticks for the supplied wall-clock minute
      */
-    private static long fromClockMinutes(long clockMinutes) {
+    static long fromClockMinutes(long clockMinutes) {
         return Math.round((clockMinutes - (DAWN_HOUR * 60L)) * DAY_TICKS / (double) DAY_MINUTES);
     }
 

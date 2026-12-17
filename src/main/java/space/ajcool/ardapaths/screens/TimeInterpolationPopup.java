@@ -6,6 +6,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import space.ajcool.ardapaths.core.data.MarkerId;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.TimeOfDay;
 import space.ajcool.ardapaths.screens.widgets.InputBoxWidget;
 import space.ajcool.ardapaths.screens.widgets.PreviousTimeSuggestion;
@@ -237,8 +238,8 @@ public class TimeInterpolationPopup extends ArdaPathsScreen {
             Endpoints endpoints = new Endpoints(
                     MarkerId.parse(startMarkerInput.getValue()),
                     MarkerId.parse(endMarkerInput.getValue()),
-                    TimeOfDay.parse(startTimeInput.getValue()),
-                    TimeOfDay.parse(endTimeInput.getValue())
+                    ShireReckoningCalendar.parse(startTimeInput.getValue()),
+                    ShireReckoningCalendar.parse(endTimeInput.getValue())
             );
             onClose();
             onConfirm.accept(endpoints);
@@ -261,7 +262,7 @@ public class TimeInterpolationPopup extends ArdaPathsScreen {
      * @throws TextValidationError when the value is blank or malformed
      */
     private void validateRequiredTime(String text) throws TextValidationError {
-        long parsed = TimeOfDay.parse(text);
+        long parsed = ShireReckoningCalendar.parse(text);
         if (parsed == TimeOfDay.UNSET) {
             throw new TextValidationError(Component.translatable("ardapaths.client.marker.configuration.screens.time_interpolation.time_required").getString());
         }

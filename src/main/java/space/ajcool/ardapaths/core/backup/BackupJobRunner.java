@@ -38,6 +38,11 @@ public class BackupJobRunner {
     private final BackupManager backupManager = new BackupManager();
 
     /**
+     * Marker time audit and migration logic executed by worker jobs.
+     */
+    private final MarkerTimeMigrator markerTimeMigrator = new MarkerTimeMigrator();
+
+    /**
      * Runs marker work on the shared backup worker with a server-thread gate.
      *
      * @param server target server
@@ -224,6 +229,56 @@ public class BackupJobRunner {
         } catch (Throwable throwable) {
             log.error("ArdaPaths restore failed", throwable);
             sendError(server, source, "ArdaPaths restore failed: " + describeThrowable(throwable));
+        } finally {
+            ACTIVE.compareAndSet(job, null);
+        }
+    }
+
+    /**
+     * Starts a marker time audit or update when no other backup job is active.
+     *
+     * @param source command source that requested the job
+     * @param update whether legacy Gregorian times should be converted instead of only counted
+     * @return launch result with current progress when rejected
+     */
+    public JobStartResult tryStartTimeJob(CommandSourceStack source, boolean update) {
+        OperationKind kind = update ? OperationKind.TIME_UPDATE : OperationKind.TIME_AUDIT;
+        OperationProgress progress = new OperationProgress(kind);
+        ActiveJob job = new ActiveJob(kind, progress);
+
+        if (!ACTIVE.compareAndSet(null, job)) {
+            return JobStartResult.rejected(ACTIVE.get().progress().snapshot());
+        }
+
+        MinecraftServer server = source.getServer();
+        WORKER.submit(() -> runTimeJob(server, source, job, update));
+        return JobStartResult.started(progress.snapshot());
+    }
+
+    /**
+     * Runs one marker time audit or update and reports completion.
+     *
+     * @param server target server
+     * @param source originating command source
+     * @param job    active job state
+     * @param update whether legacy Gregorian times should be converted instead of only counted
+     */
+    private void runTimeJob(MinecraftServer server, CommandSourceStack source, ActiveJob job, boolean update) {
+        long start = System.currentTimeMillis();
+        String name = update ? "time update" : "time audit";
+        log.info("ArdaPaths {} started", name);
+
+        try {
+            LoggingReporter reporter = new LoggingReporter(job.progress());
+            SubmitServerGate gate = new SubmitServerGate(server);
+            String message = update
+                    ? markerTimeMigrator.update(server, reporter, gate).format()
+                    : markerTimeMigrator.audit(server, reporter, gate).format();
+            log.info("ArdaPaths {} completed in {} ms: {}", name, System.currentTimeMillis() - start, message);
+            sendFeedback(server, source, message);
+        } catch (Throwable throwable) {
+            log.error("ArdaPaths {} failed", name, throwable);
+            sendError(server, source, "ArdaPaths " + name + " failed: " + describeThrowable(throwable));
         } finally {
             ACTIVE.compareAndSet(job, null);
         }

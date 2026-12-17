@@ -323,8 +323,9 @@ public class MarkerEditScreen extends ArdaPathsScreen {
 
         for (int index = currentIndex - 1; index >= 0; index--) {
             PathMarkerBlockEntity.ChapterNbtData data = ChapterMarkerChain.selectedChapterData(markers.get(index), selectedPathId, selectedChapterId);
-            if (data.getTimeOfDay() != TimeOfDay.UNSET) {
-                return data.getTimeOfDay();
+            long time = data.getEffectiveTime();
+            if (time != TimeOfDay.UNSET) {
+                return time;
             }
         }
 

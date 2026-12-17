@@ -7,7 +7,7 @@ import space.ajcool.ardapaths.mc.blocks.entities.PathMarkerBlockEntity;
  *
  * @param packedPos        packed marker block position
  * @param dimensionId      dimension identifier containing the marker, or the destination dimension for dimension breaks
- * @param timeOfDay        configured marker time of day
+ * @param timeOfDay        effective marker time in Shire Reckoning ticks (see {@link ShireReckoningCalendar})
  * @param weather          configured marker weather type
  * @param proximityMessage truncated proximity tooltip text
  * @param hasMiscData      whether the marker has action data
@@ -35,7 +35,7 @@ public record ChapterMarkerEntry(long packedPos, String dimensionId, long timeOf
         return new ChapterMarkerEntry(
                 packedPos,
                 dimensionId,
-                data.getTimeOfDay(),
+                data.getEffectiveTime(),
                 data.getWeather(),
                 truncate(data.getProximityMessage()),
                 data.hasMiscData(),

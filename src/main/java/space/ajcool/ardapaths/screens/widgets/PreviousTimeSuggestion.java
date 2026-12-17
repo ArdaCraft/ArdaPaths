@@ -2,7 +2,7 @@ package space.ajcool.ardapaths.screens.widgets;
 
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
-import space.ajcool.ardapaths.core.data.TimeOfDay;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -70,7 +70,7 @@ public class PreviousTimeSuggestion {
             return;
         }
 
-        target.setValue(TimeOfDay.format(previous));
+        target.setValue(ShireReckoningCalendar.format(previous));
         target.validateText();
     }
 
@@ -81,7 +81,7 @@ public class PreviousTimeSuggestion {
         Long previous = previousTimeSupplier.get();
         button.visible = previous != null && target.isFocused();
         if (previous != null) {
-            button.setMessage(Component.literal(TimeOfDay.format(previous)));
+            button.setMessage(Component.literal(ShireReckoningCalendar.format(previous)));
         }
     }
 }

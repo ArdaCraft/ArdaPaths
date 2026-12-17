@@ -1,7 +1,7 @@
 package space.ajcool.ardapaths.core.backup.progress;
 
 /**
- * Kind of backup operation represented by an active job.
+ * Kind of long-running marker operation represented by an active job.
  */
 public enum OperationKind {
     /**
@@ -12,5 +12,15 @@ public enum OperationKind {
     /**
      * Importing ArdaPaths data from disk into the server.
      */
-    RESTORE
+    RESTORE,
+
+    /**
+     * Counting markers by stored calendar (Shire Reckoning vs legacy Gregorian time).
+     */
+    TIME_AUDIT,
+
+    /**
+     * Adding Shire Reckoning times to markers that only have a legacy Gregorian time.
+     */
+    TIME_UPDATE
 }

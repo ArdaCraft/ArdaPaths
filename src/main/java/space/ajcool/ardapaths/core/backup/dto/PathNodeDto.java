@@ -12,7 +12,8 @@ import com.google.gson.annotations.SerializedName;
  * @param titleOnTrail        whether this node shows the chapter title while trailing
  * @param displayAboveBlocks  whether this node's trail renders above terrain
  * @param weather             configured weather ordinal, or null for legacy unset data
- * @param timeOfDay           configured absolute date-time ticks, or null for legacy unset data
+ * @param timeOfDay           legacy Gregorian absolute date-time ticks, or null for legacy unset data
+ * @param shireReckoningTimeOfDay default Shire Reckoning absolute date-time ticks, or null for backups predating it
  * @param timeTransitionRange encoded time activation mode, or null for legacy backups
  * @param autoTeleportTarget  target coordinates or warp name triggered by this node, or null for legacy backups
  * @param lookAt              absolute look-at coordinates as {@code x y z} text, or null for legacy backups
@@ -32,6 +33,7 @@ public record PathNodeDto(
         @SerializedName("display_above_blocks") boolean displayAboveBlocks,
         @SerializedName("weather") Integer weather,
         @SerializedName("time_of_day") Long timeOfDay,
+        @SerializedName("shire_reckoning_time_of_day") Long shireReckoningTimeOfDay,
         @SerializedName("time_transition_range") Integer timeTransitionRange,
         @SerializedName("auto_teleport_target") String autoTeleportTarget,
         @SerializedName("look_at") String lookAt,

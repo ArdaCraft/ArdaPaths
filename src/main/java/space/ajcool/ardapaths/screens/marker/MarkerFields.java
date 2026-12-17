@@ -5,7 +5,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import space.ajcool.ardapaths.core.data.GiveItemAction;
-import space.ajcool.ardapaths.core.data.TimeOfDay;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
 import space.ajcool.ardapaths.core.data.WarpTarget;
 import space.ajcool.ardapaths.screens.widgets.InputBoxWidget;
 import space.ajcool.ardapaths.screens.widgets.TextValidationError;
@@ -69,7 +69,7 @@ public final class MarkerFields {
         if (input == null) return fallbackValue;
 
         try {
-            return TimeOfDay.parse(input.getValue());
+            return ShireReckoningCalendar.parse(input.getValue());
         } catch (TextValidationError e) {
             return fallbackValue;
         }
@@ -122,7 +122,7 @@ public final class MarkerFields {
      * @throws TextValidationError when the time is malformed
      */
     public static void validateCurrentTimeOfDay(String text) throws TextValidationError {
-        TimeOfDay.parse(text);
+        ShireReckoningCalendar.parse(text);
     }
 
     /**

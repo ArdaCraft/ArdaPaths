@@ -7,14 +7,21 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.loader.api.FabricLoader;
 import space.ajcool.ardapaths.core.Client;
+import space.ajcool.ardapaths.core.data.ShireReckoningCalendar;
+import space.ajcool.ardapaths.core.data.TimeOfDay;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * Client-side facade for optional daylight-cycle integrations.
+ *
+ * <p>All ticks passed in are Shire Reckoning ticks ({@link ShireReckoningCalendar}), the default marker time. They are
+ * folded into a single Shire Reckoning year before reaching DaylightChangerStruggle, and the provider's date readout is
+ * replaced by a {@link ShireDateFormat} so dates such as 30 February display correctly.</p>
  */
 @Environment(EnvType.CLIENT)
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -22,9 +29,9 @@ import java.util.Objects;
 public final class DaylightCycles {
 
     /**
-     * Mod id for the optional client-side daylight changer.
+     * Mod ids of the optional client-side daylight changer: the upstream build and the ArdaCraft fork.
      */
-    private static final String MOD_ID = "daylightchangerstruggle";
+    private static final List<String> MOD_IDS = List.of("daylightchangerstruggle", "ac-daylightchangerstruggle");
 
     /**
      * Key used by DaylightChangerStruggle for its fixed-time cycle.
@@ -77,7 +84,7 @@ public final class DaylightCycles {
     private static volatile UserTimeState capturedUserState;
 
     /**
-     * DaylightChangerStruggle date formatter captured before ArdaPaths installs its year override.
+     * DaylightChangerStruggle date formatter captured before ArdaPaths installs its Shire Reckoning override.
      */
     private static volatile SimpleDateFormat capturedDateFormat;
 
@@ -87,19 +94,14 @@ public final class DaylightCycles {
     private static volatile long lastSentTicks = Long.MIN_VALUE;
 
     /**
-     * Minimum tick value known to be safe for DaylightChangerStruggle static time.
+     * Last Shire Reckoning ticks handed to DaylightChangerStruggle, read by {@link ShireDateFormat} to render the date.
      */
-    private static final long MIN_SAFE_TICKS = 0L;
-
-    /**
-     * Eight-day moon-cycle span used to shift negative dates without changing moon phase.
-     */
-    private static final long MOON_PHASE_TICKS = 8L * 24000L;
+    private static volatile long lastShireTicks = TimeOfDay.UNSET;
 
     /**
      * Sets the client-controlled time of day through DaylightChangerStruggle when the displayed time changes.
      *
-     * @param ticks absolute ticks to display on the client
+     * @param ticks absolute Shire Reckoning ticks to display on the client
      */
     public static void setClientTime(long ticks) {
 
@@ -112,7 +114,8 @@ public final class DaylightCycles {
             return;
 
         try {
-            long absoluteTicks = safeClientTicks(DaylightDates.toProviderTicks(ticks));
+            lastShireTicks = ticks;
+            long absoluteTicks = toProviderTicks(ticks);
 
             if (absoluteTicks == lastSentTicks)
                 return;
@@ -205,7 +208,7 @@ public final class DaylightCycles {
      * @return true when every required reflective handle was found
      */
     private static boolean resolveReflectionAccess() {
-        if (!FabricLoader.getInstance().isModLoaded(MOD_ID)) {
+        if (MOD_IDS.stream().noneMatch(FabricLoader.getInstance()::isModLoaded)) {
             return false;
         }
 
@@ -251,13 +254,13 @@ public final class DaylightCycles {
         try {
             return Class.forName(DAYLIGHT_UTILS_CLASS).getField("DATE_FORMAT");
         } catch (ReflectiveOperationException | LinkageError exception) {
-            log.debug("[ArdaPaths] DaylightChangerStruggle date formatter could not be resolved. Its date readout will use provider years.", exception);
+            log.debug("[ArdaPaths] DaylightChangerStruggle date formatter could not be resolved. Its date readout will not show Shire Reckoning dates.", exception);
             return null;
         }
     }
 
     /**
-     * Installs a formatter that prints Arda years in DaylightChangerStruggle's date readout.
+     * Installs a formatter that prints Shire Reckoning dates in DaylightChangerStruggle's date readout.
      *
      * @param access reflective handles for DaylightChangerStruggle
      */
@@ -269,7 +272,7 @@ public final class DaylightCycles {
 
         try {
             Object formatter = dateFormat.get(null);
-            if (!(formatter instanceof SimpleDateFormat simpleDateFormat) || formatter instanceof ArdaDateFormat) {
+            if (!(formatter instanceof SimpleDateFormat simpleDateFormat) || formatter instanceof ShireDateFormat) {
                 return;
             }
 
@@ -277,7 +280,7 @@ public final class DaylightCycles {
                 capturedDateFormat = (SimpleDateFormat) simpleDateFormat.clone();
             }
 
-            dateFormat.set(null, new ArdaDateFormat(simpleDateFormat));
+            dateFormat.set(null, new ShireDateFormat(simpleDateFormat));
         } catch (ReflectiveOperationException | RuntimeException exception) {
             capturedDateFormat = null;
             logDateFormatFailure(exception);
@@ -306,19 +309,28 @@ public final class DaylightCycles {
     }
 
     /**
-     * Converts authored ticks to a value safe for the daylight-cycle provider.
+     * Returns the Shire Reckoning ticks last handed to DaylightChangerStruggle.
      *
-     * @param ticks authored absolute ticks
-     * @return non-negative absolute ticks preserving time of day and moon phase
+     * @return last sent Shire Reckoning ticks, or {@link TimeOfDay#UNSET} before any were sent
      */
-    private static long safeClientTicks(long ticks) {
-        if (ticks >= MIN_SAFE_TICKS) {
-            return ticks;
-        }
+    static long lastShireTicks() {
+        return lastShireTicks;
+    }
 
-        // Negative dayTime has not been verified against DaylightChangerStruggle; shift by whole moon cycles for now.
-        long cycles = Math.floorDiv(MIN_SAFE_TICKS - ticks + MOON_PHASE_TICKS - 1L, MOON_PHASE_TICKS);
-        return ticks + (cycles * MOON_PHASE_TICKS);
+    /**
+     * Folds Shire Reckoning ticks into the low-magnitude value handed to DaylightChangerStruggle.
+     *
+     * <p>DaylightChangerStruggle and parts of Minecraft's sky rendering handle time as 32-bit floats, which are too
+     * coarse at the full timeline's magnitude. Keeping only the position within one 360-day Shire Reckoning year gives
+     * a non-negative value below {@link ShireReckoningCalendar#YEAR_TICKS}. Because 360 days is a whole number of
+     * eight-day moon cycles, time of day and moon phase stay continuous across a year rollover. The displayed date
+     * comes from {@link ShireDateFormat}, not from this value.</p>
+     *
+     * @param shireTicks absolute Shire Reckoning ticks
+     * @return provider ticks in {@code [0, YEAR_TICKS)}
+     */
+    static long toProviderTicks(long shireTicks) {
+        return Math.floorMod(shireTicks, ShireReckoningCalendar.YEAR_TICKS);
     }
 
     /**
@@ -357,9 +369,9 @@ public final class DaylightCycles {
     /**
      * Enables client-side time control through DaylightChangerStruggle.
      *
-     * @param initialArdaTicks ArdaPaths timeline ticks used to seed the provider's fixed-time state
+     * @param initialShireTicks Shire Reckoning ticks used to seed the provider's fixed-time state
      */
-    public static void enableClientTimeControl(long initialArdaTicks) {
+    public static void enableClientTimeControl(long initialShireTicks) {
         if (!isAvailable() || Client.world() == null) {
             return;
         }
@@ -372,8 +384,9 @@ public final class DaylightCycles {
         try {
             Object cycle = getStaticCycle(access);
             if (access.staticTime().isInstance(cycle)) {
-                access.timeSet().setLong(cycle, safeClientTicks(DaylightDates.toProviderTicks(initialArdaTicks)));
+                access.timeSet().setLong(cycle, toProviderTicks(initialShireTicks));
             }
+            lastShireTicks = initialShireTicks;
             access.worldTime().setBoolean(null, false);
             installDateFormatOverride(access);
             lastSentTicks = Long.MIN_VALUE;
@@ -468,7 +481,7 @@ public final class DaylightCycles {
             }
 
             dateFormatWarningLogged = true;
-            log.warn("[ArdaPaths] DaylightChangerStruggle date formatting could not be overridden. Dynamic time changes will continue, but the DCS readout may show years 0004-0007.", exception);
+            log.warn("[ArdaPaths] DaylightChangerStruggle date formatting could not be overridden. Dynamic time changes will continue, but the DCS readout will not show Shire Reckoning dates.", exception);
         }
     }
 
